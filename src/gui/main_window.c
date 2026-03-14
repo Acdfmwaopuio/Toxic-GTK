@@ -927,10 +927,9 @@ static void on_window_destroy(GtkWidget* widget, gpointer data) {
     MainWindow* win = (MainWindow*)data;
     printf("主窗口关闭。\n");
     
-    // 防止重复销毁
-    if (win) {
-        main_window_destroy(win);
-    }
+    // 注意：我们不应该在这里调用main_window_destroy(win)
+    // 因为GTK窗口销毁时会自动销毁所有子组件
+    // 我们只需要退出GTK主循环
     
     gtk_main_quit();
 }
