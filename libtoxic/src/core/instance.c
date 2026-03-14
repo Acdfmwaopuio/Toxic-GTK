@@ -6,6 +6,8 @@
 #include "libtoxic/instance.h"
 #include "libtoxic/misc_tools.h"
 #include "libtoxic/paths.h"
+#include "libtoxic/friendlist.h"
+#include "libtoxic/message_queue.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -142,6 +144,12 @@ ToxicInstance *toxic_instance_new(const ToxicConfig *config) {
     instance->connection_status = TOXIC_CONN_NONE;
     instance->last_bootstrap_time = 0;
     
+    // 创建好友列表
+    instance->friends = friendlist_new(16);
+    
+    // 创建消息队列
+    instance->message_queue = message_queue_new(1000);  // 最多 1000 条消息
+    
     return instance;
 }
 
@@ -187,6 +195,13 @@ void toxic_instance_free(ToxicInstance *instance) {
     }
     
     // 清理资源
+    if (instance->friends) {
+        friendlist_free(instance->friends);
+    }
+    if (instance->message_queue) {
+        message_queue_free(instance->message_queue);
+    }
+    
     toxic_config_free(instance->config);
     free(instance->data_path);
     pthread_mutex_destroy(&instance->lock);
@@ -498,6 +513,10 @@ static void on_tox_friend_connection(Tox *tox, uint32_t friend_number,
                                       void *user_data) {
     ToxicInstance *instance = (ToxicInstance *)user_data;
     
+    // 更新好友列表
+    friendlist_update_connection(instance->friends, friend_number, connection_status);
+    
+    // 触发回调
     if (instance->callbacks.on_friend_connection) {
         instance->callbacks.on_friend_connection(instance, friend_number, 
                                                   connection_status,

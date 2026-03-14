@@ -17,6 +17,8 @@
 
 #include "libtoxic/config.h"
 #include "libtoxic/callbacks.h"
+#include "libtoxic/friendlist.h"
+#include "libtoxic/message_queue.h"
 
 #ifdef __cplusplus
 extern "C" {
@@ -59,6 +61,14 @@ typedef struct ToxicInstance {
     
     /// 数据文件路径
     char *data_path;
+    
+    // === 数据管理 ===
+    
+    /// 好友列表
+    FriendList *friends;
+    
+    /// 消息队列
+    MessageQueue *message_queue;
     
     // === 回调系统 ===
     

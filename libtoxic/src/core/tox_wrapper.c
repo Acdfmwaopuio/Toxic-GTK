@@ -7,6 +7,7 @@
 
 #include "libtoxic/instance.h"
 #include "libtoxic/misc_tools.h"
+#include "libtoxic/friendlist.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -39,6 +40,9 @@ int toxic_friend_add(ToxicInstance *instance, const char *tox_id, const char *me
         return -1;
     }
     
+    // 添加到好友列表
+    friendlist_add(instance->friends, friend_num, pk);
+    
     return (int)friend_num;
 }
 
@@ -52,6 +56,11 @@ int toxic_friend_delete(ToxicInstance *instance, uint32_t friend_number) {
     
     Tox_Err_Friend_Delete err;
     bool ret = tox_friend_delete(instance->tox, friend_number, &err);
+    
+    // 从好友列表中删除
+    if (ret) {
+        friendlist_remove(instance->friends, friend_number);
+    }
     
     return ret ? 0 : -1;
 }

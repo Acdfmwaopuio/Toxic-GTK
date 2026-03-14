@@ -52,15 +52,13 @@ set(CONFIG_SOURCES
 
 # 好友模块
 set(FRIENDS_SOURCES
-    # src/friends/friendlist.c
-    # src/friends/friend_ops.c
+    src/friends/friendlist.c
 )
 
-# 消息模块（待实现）
-# set(MESSAGE_SOURCES
-#     src/message/message_queue.c
-#     src/message/message_send.c
-# )
+# 消息模块
+set(MESSAGE_SOURCES
+    src/message/message_queue.c
+)
 
 # 工具模块
 set(UTILS_SOURCES
@@ -72,8 +70,8 @@ set(UTILS_SOURCES
 set(LIBTOXIC_SOURCES
     ${CORE_SOURCES}
     ${CONFIG_SOURCES}
-    # ${FRIENDS_SOURCES}
-    # ${MESSAGE_SOURCES}
+    ${FRIENDS_SOURCES}
+    ${MESSAGE_SOURCES}
     ${UTILS_SOURCES}
 )
 

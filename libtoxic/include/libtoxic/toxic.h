@@ -21,6 +21,8 @@
 #include "libtoxic/instance.h"
 #include "libtoxic/callbacks.h"
 #include "libtoxic/friends.h"
+#include "libtoxic/friendlist.h"
+#include "libtoxic/message_queue.h"
 // #include "libtoxic/message.h"
 
 #ifdef __cplusplus
