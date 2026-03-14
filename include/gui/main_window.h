@@ -47,13 +47,20 @@ typedef struct {
     GtkWidget* friend_list_scroll;
     GtkWidget* friend_list_view;
     
-    // 右侧面板（聊天/欢迎区域）
+    // 右侧面板（聊天区域）
     GtkWidget* right_panel;
-    GtkWidget* welcome_label;
+    GtkWidget* chat_container;
+    GtkWidget* chat_history_scroll;
+    GtkWidget* chat_history_view;
+    GtkWidget* chat_input_container;
+    GtkWidget* chat_input_entry;
+    GtkWidget* chat_send_button;
+    
     GtkWidget* status_bar;
     
     // 状态信息
     gchar* current_status;
+    gchar* current_chat_friend;
     gint friend_count;
     gboolean connected;
     

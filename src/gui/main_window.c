@@ -17,6 +17,7 @@ static void on_video_call_clicked(GtkWidget* widget, gpointer data);
 static void on_settings_clicked(GtkWidget* widget, gpointer data);
 static void on_about_clicked(GtkWidget* widget, gpointer data);
 static void on_quit_clicked(GtkWidget* widget, gpointer data);
+static void on_send_message_clicked(GtkWidget* widget, gpointer data);
 
 // UI创建函数声明
 static void create_menu_bar(MainWindow* win);
@@ -37,6 +38,7 @@ MainWindow* main_window_create(void) {
     
     // 初始化默认值
     win->current_status = g_strdup("就绪");
+    win->current_chat_friend = NULL;  // 将在create_right_panel中设置
     win->friend_count = 0;
     win->connected = FALSE;
     
@@ -253,35 +255,73 @@ static void create_left_panel(MainWindow* win) {
 }
 
 /**
- * 创建右侧面板（聊天/欢迎区域）
+ * 创建右侧面板（聊天区域）
  */
 static void create_right_panel(MainWindow* win) {
     win->right_panel = gtk_box_new(GTK_ORIENTATION_VERTICAL, 5);
     gtk_container_set_border_width(GTK_CONTAINER(win->right_panel), 5);
     gtk_paned_add2(GTK_PANED(win->content_paned), win->right_panel);
     
-    // 欢迎标签
-    win->welcome_label = gtk_label_new(
-        "欢迎使用 Toxic-GTK!\n\n"
-        "这是一个基于 libtoxcore 和 GTK 3 的即时通讯客户端。\n\n"
-        "功能包括:\n"
-        "• 安全的端到端加密通信\n"
-        "• 好友列表管理\n"
-        "• 一对一文本聊天\n"
-        "• 音频和视频通话\n"
-        "• 文件传输\n\n"
-        "要开始使用，请从左侧的好友列表中选择一个好友，\n"
-        "或使用工具栏添加新的好友。"
-    );
-    gtk_label_set_justify(GTK_LABEL(win->welcome_label), GTK_JUSTIFY_CENTER);
-    gtk_label_set_line_wrap(GTK_LABEL(win->welcome_label), TRUE);
-    gtk_box_pack_start(GTK_BOX(win->right_panel), win->welcome_label, TRUE, TRUE, 0);
+    // 聊天容器（垂直布局）
+    win->chat_container = gtk_box_new(GTK_ORIENTATION_VERTICAL, 5);
+    gtk_box_pack_start(GTK_BOX(win->right_panel), win->chat_container, TRUE, TRUE, 0);
     
-    // 设置标签样式
-    PangoAttrList* attrs = pango_attr_list_new();
-    pango_attr_list_insert(attrs, pango_attr_scale_new(1.2));
-    pango_attr_list_insert(attrs, pango_attr_weight_new(PANGO_WEIGHT_BOLD));
-    gtk_label_set_attributes(GTK_LABEL(win->welcome_label), attrs);
+    // 聊天历史标签
+    GtkWidget* chat_history_label = gtk_label_new("聊天历史");
+    gtk_label_set_xalign(GTK_LABEL(chat_history_label), 0.0); // 左对齐
+    gtk_box_pack_start(GTK_BOX(win->chat_container), chat_history_label, FALSE, FALSE, 0);
+    
+    // 聊天历史滚动窗口
+    win->chat_history_scroll = gtk_scrolled_window_new(NULL, NULL);
+    gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(win->chat_history_scroll),
+                                  GTK_POLICY_AUTOMATIC, GTK_POLICY_AUTOMATIC);
+    gtk_scrolled_window_set_min_content_height(GTK_SCROLLED_WINDOW(win->chat_history_scroll), 300);
+    gtk_box_pack_start(GTK_BOX(win->chat_container), win->chat_history_scroll, TRUE, TRUE, 0);
+    
+    // 聊天历史文本视图
+    win->chat_history_view = gtk_text_view_new();
+    gtk_text_view_set_editable(GTK_TEXT_VIEW(win->chat_history_view), FALSE); // 只读
+    gtk_text_view_set_cursor_visible(GTK_TEXT_VIEW(win->chat_history_view), FALSE);
+    gtk_text_view_set_wrap_mode(GTK_TEXT_VIEW(win->chat_history_view), GTK_WRAP_WORD_CHAR);
+    gtk_container_add(GTK_CONTAINER(win->chat_history_scroll), win->chat_history_view);
+    
+    // 添加示例聊天历史
+    GtkTextBuffer* buffer = gtk_text_view_get_buffer(GTK_TEXT_VIEW(win->chat_history_view));
+    gtk_text_buffer_set_text(buffer,
+        "2026-03-13 10:30:22 示例好友: 你好！\n"
+        "2026-03-13 10:30:25 我: 你好，很高兴见到你！\n"
+        "2026-03-13 10:31:10 示例好友: 这是一个聊天历史示例。\n"
+        "2026-03-13 10:31:25 我: 我明白了，这是为了演示聊天界面。\n"
+        "2026-03-13 10:32:00 示例好友: 是的，右侧面板现在是聊天界面了。\n"
+        "2026-03-13 10:32:15 我: 很好，保留了聊天历史功能。\n"
+        "2026-03-13 10:33:00 示例好友: 你可以在这里发送新消息。\n", -1);
+    
+    // 滚动到底部（显示最新消息）
+    GtkTextIter iter;
+    gtk_text_buffer_get_end_iter(buffer, &iter);
+    gtk_text_view_scroll_to_iter(GTK_TEXT_VIEW(win->chat_history_view), &iter, 0.0, FALSE, 0.0, 0.0);
+    
+    // 输入区域容器（水平布局）
+    win->chat_input_container = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 5);
+    gtk_box_pack_start(GTK_BOX(win->chat_container), win->chat_input_container, FALSE, FALSE, 0);
+    
+    // 消息输入框
+    win->chat_input_entry = gtk_entry_new();
+    gtk_entry_set_placeholder_text(GTK_ENTRY(win->chat_input_entry), "输入消息...");
+    gtk_box_pack_start(GTK_BOX(win->chat_input_container), win->chat_input_entry, TRUE, TRUE, 0);
+    
+    // 发送按钮
+    win->chat_send_button = gtk_button_new_with_label("发送");
+    gtk_box_pack_start(GTK_BOX(win->chat_input_container), win->chat_send_button, FALSE, FALSE, 0);
+    
+    // 当前聊天好友标签（初始状态）
+    win->current_chat_friend = g_strdup("未选择好友");
+    
+    // 连接发送按钮的回调函数
+    g_signal_connect(win->chat_send_button, "clicked", G_CALLBACK(on_send_message_clicked), win);
+    
+    // 连接输入框的回车键事件
+    g_signal_connect(win->chat_input_entry, "activate", G_CALLBACK(on_send_message_clicked), win);
 }
 
 /**
@@ -302,6 +342,9 @@ void main_window_destroy(MainWindow* win) {
     if (win) {
         if (win->current_status) {
             g_free(win->current_status);
+        }
+        if (win->current_chat_friend) {
+            g_free(win->current_chat_friend);
         }
         free(win);
     }
@@ -448,4 +491,53 @@ static void on_quit_clicked(GtkWidget* widget, gpointer data) {
     MainWindow* win = (MainWindow*)data;
     printf("退出按钮点击。\n");
     gtk_widget_destroy(win->window);
+}
+
+/**
+ * 回调函数：发送消息按钮点击
+ */
+static void on_send_message_clicked(GtkWidget* widget, gpointer data) {
+    (void)widget; // 未使用参数
+    MainWindow* win = (MainWindow*)data;
+    
+    // 获取输入框文本
+    const gchar* message_text = gtk_entry_get_text(GTK_ENTRY(win->chat_input_entry));
+    
+    // 检查消息是否为空
+    if (!message_text || g_strcmp0(message_text, "") == 0) {
+        main_window_update_status(win, "消息不能为空");
+        return;
+    }
+    
+    printf("发送消息: %s\n", message_text);
+    
+    // 获取聊天历史缓冲区
+    GtkTextBuffer* buffer = gtk_text_view_get_buffer(GTK_TEXT_VIEW(win->chat_history_view));
+    
+    // 获取当前时间
+    GDateTime* now = g_date_time_new_now_local();
+    gchar* time_str = g_date_time_format(now, "%Y-%m-%d %H:%M:%S");
+    g_date_time_unref(now);
+    
+    // 在聊天历史中添加消息
+    GtkTextIter iter;
+    gtk_text_buffer_get_end_iter(buffer, &iter);
+    
+    // 添加时间戳和消息
+    gchar* formatted_message = g_strdup_printf("%s 我: %s\n", time_str, message_text);
+    gtk_text_buffer_insert(buffer, &iter, formatted_message, -1);
+    
+    // 清理
+    g_free(time_str);
+    g_free(formatted_message);
+    
+    // 清空输入框
+    gtk_entry_set_text(GTK_ENTRY(win->chat_input_entry), "");
+    
+    // 滚动到聊天历史底部
+    gtk_text_buffer_get_end_iter(buffer, &iter);
+    gtk_text_view_scroll_to_iter(GTK_TEXT_VIEW(win->chat_history_view), &iter, 0.0, FALSE, 0.0, 0.0);
+    
+    // 更新状态
+    main_window_update_status(win, "消息已添加到聊天历史");
 }
