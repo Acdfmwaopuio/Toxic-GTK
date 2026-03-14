@@ -885,16 +885,36 @@ static void show_user_info_dialog(MainWindow* win) {
     gtk_container_set_border_width(GTK_CONTAINER(avatar_main_box), 10);
     gtk_container_add(GTK_CONTAINER(avatar_frame), avatar_main_box);
     
-    GtkWidget* avatar_image_box = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 10);
-    gtk_box_pack_start(GTK_BOX(avatar_main_box), avatar_image_box, FALSE, FALSE, 0);
+    // 头像图片显示区域（垂直布局：图片在上，路径和按钮在下）
+    GtkWidget* avatar_image_container = gtk_box_new(GTK_ORIENTATION_VERTICAL, 5);
+    gtk_box_pack_start(GTK_BOX(avatar_main_box), avatar_image_container, FALSE, FALSE, 0);
     
-    GtkWidget* avatar_image = gtk_image_new_from_icon_name("avatar-default", GTK_ICON_SIZE_DIALOG);
-    gtk_box_pack_start(GTK_BOX(avatar_image_box), avatar_image, FALSE, FALSE, 0);
+    // 头像图片
+    GtkWidget* avatar_image = NULL;
+    if (win->avatar_path && win->avatar_path[0] != '\0') {
+        // 尝试加载实际头像图片
+        GdkPixbuf* pixbuf = gdk_pixbuf_new_from_file_at_scale(win->avatar_path, 96, 96, TRUE, NULL);
+        if (pixbuf) {
+            avatar_image = gtk_image_new_from_pixbuf(pixbuf);
+            g_object_unref(pixbuf);
+        } else {
+            avatar_image = gtk_image_new_from_icon_name("avatar-default", GTK_ICON_SIZE_DIALOG);
+        }
+    } else {
+        avatar_image = gtk_image_new_from_icon_name("avatar-default", GTK_ICON_SIZE_DIALOG);
+    }
+    gtk_widget_set_halign(avatar_image, GTK_ALIGN_CENTER);
+    gtk_box_pack_start(GTK_BOX(avatar_image_container), avatar_image, FALSE, FALSE, 0);
     
-    GtkWidget* avatar_path_label = gtk_label_new("当前头像：未设置");
+    // 头像路径标签
+    gchar* path_text = win->avatar_path ? g_strdup_printf("当前头像：%s", win->avatar_path) : g_strdup("当前头像：未设置");
+    GtkWidget* avatar_path_label = gtk_label_new(path_text);
     gtk_label_set_xalign(GTK_LABEL(avatar_path_label), 0.0);
-    gtk_box_pack_start(GTK_BOX(avatar_image_box), avatar_path_label, TRUE, TRUE, 0);
+    gtk_label_set_ellipsize(GTK_LABEL(avatar_path_label), PANGO_ELLIPSIZE_MIDDLE);
+    gtk_box_pack_start(GTK_BOX(avatar_image_container), avatar_path_label, FALSE, FALSE, 0);
+    g_free(path_text);
     
+    // 按钮区域
     GtkWidget* avatar_button_box = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 10);
     gtk_box_pack_start(GTK_BOX(avatar_main_box), avatar_button_box, FALSE, FALSE, 0);
     
