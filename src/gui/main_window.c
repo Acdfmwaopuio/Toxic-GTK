@@ -406,24 +406,28 @@ static void create_right_panel(MainWindow* win) {
     create_group_chat_interface(win);
     
     // 将三个容器都添加到right_panel中
+    // 所有容器都使用expand=TRUE，但隐藏的容器会被禁用
     gtk_box_pack_start(GTK_BOX(win->right_panel), win->welcome_container, TRUE, TRUE, 0);
     gtk_box_pack_start(GTK_BOX(win->right_panel), win->chat_container, TRUE, TRUE, 0);
     gtk_box_pack_start(GTK_BOX(win->right_panel), win->group_chat_container, TRUE, TRUE, 0);
     
-    // 初始显示欢迎界面，隐藏其他界面
+    // 初始显示欢迎界面
+    gtk_widget_set_sensitive(win->welcome_container, TRUE);
     gtk_widget_show_all(win->welcome_container);
     
-    // 隐藏其他界面并确保不占据空间
+    // 隐藏其他界面并禁用它们
     if (win->chat_container) {
         gtk_widget_set_no_show_all(win->chat_container, TRUE);
         gtk_widget_hide(win->chat_container);
         gtk_widget_set_visible(win->chat_container, FALSE);
+        gtk_widget_set_sensitive(win->chat_container, FALSE);  // 禁用容器
     }
     
     if (win->group_chat_container) {
         gtk_widget_set_no_show_all(win->group_chat_container, TRUE);
         gtk_widget_hide(win->group_chat_container);
         gtk_widget_set_visible(win->group_chat_container, FALSE);
+        gtk_widget_set_sensitive(win->group_chat_container, FALSE);  // 禁用容器
     }
     
     // 设置初始状态
@@ -640,6 +644,7 @@ static void switch_to_welcome_interface(MainWindow* win) {
     if (win->welcome_container) {
         gtk_widget_set_no_show_all(win->welcome_container, FALSE);
         gtk_widget_set_visible(win->welcome_container, TRUE);
+        gtk_widget_set_sensitive(win->welcome_container, TRUE);
         gtk_widget_show_all(win->welcome_container);
     }
     
@@ -647,6 +652,7 @@ static void switch_to_welcome_interface(MainWindow* win) {
     if (win->chat_container) {
         gtk_widget_set_no_show_all(win->chat_container, TRUE);
         gtk_widget_set_visible(win->chat_container, FALSE);
+        gtk_widget_set_sensitive(win->chat_container, FALSE);
         gtk_widget_hide(win->chat_container);
     }
     
@@ -654,7 +660,13 @@ static void switch_to_welcome_interface(MainWindow* win) {
     if (win->group_chat_container) {
         gtk_widget_set_no_show_all(win->group_chat_container, TRUE);
         gtk_widget_set_visible(win->group_chat_container, FALSE);
+        gtk_widget_set_sensitive(win->group_chat_container, FALSE);
         gtk_widget_hide(win->group_chat_container);
+    }
+    
+    // 强制重新布局
+    if (win->right_panel) {
+        gtk_widget_queue_resize(win->right_panel);
     }
     
     // 更新状态
@@ -706,6 +718,7 @@ static void switch_to_chat_interface(MainWindow* win, const gchar* friend_name) 
     if (win->chat_container) {
         gtk_widget_set_no_show_all(win->chat_container, FALSE);
         gtk_widget_set_visible(win->chat_container, TRUE);
+        gtk_widget_set_sensitive(win->chat_container, TRUE);
         gtk_widget_show_all(win->chat_container);
     }
     
@@ -713,6 +726,7 @@ static void switch_to_chat_interface(MainWindow* win, const gchar* friend_name) 
     if (win->welcome_container) {
         gtk_widget_set_no_show_all(win->welcome_container, TRUE);
         gtk_widget_set_visible(win->welcome_container, FALSE);
+        gtk_widget_set_sensitive(win->welcome_container, FALSE);
         gtk_widget_hide(win->welcome_container);
     }
     
@@ -720,7 +734,13 @@ static void switch_to_chat_interface(MainWindow* win, const gchar* friend_name) 
     if (win->group_chat_container) {
         gtk_widget_set_no_show_all(win->group_chat_container, TRUE);
         gtk_widget_set_visible(win->group_chat_container, FALSE);
+        gtk_widget_set_sensitive(win->group_chat_container, FALSE);
         gtk_widget_hide(win->group_chat_container);
+    }
+    
+    // 强制重新布局
+    if (win->right_panel) {
+        gtk_widget_queue_resize(win->right_panel);
     }
     
     // 更新聊天历史（这里可以加载实际的聊天历史）
@@ -773,6 +793,7 @@ static void switch_to_group_chat_interface(MainWindow* win, const gchar* group_n
     if (win->group_chat_container) {
         gtk_widget_set_no_show_all(win->group_chat_container, FALSE);
         gtk_widget_set_visible(win->group_chat_container, TRUE);
+        gtk_widget_set_sensitive(win->group_chat_container, TRUE);
         gtk_widget_show_all(win->group_chat_container);
     }
     
@@ -780,6 +801,7 @@ static void switch_to_group_chat_interface(MainWindow* win, const gchar* group_n
     if (win->welcome_container) {
         gtk_widget_set_no_show_all(win->welcome_container, TRUE);
         gtk_widget_set_visible(win->welcome_container, FALSE);
+        gtk_widget_set_sensitive(win->welcome_container, FALSE);
         gtk_widget_hide(win->welcome_container);
     }
     
@@ -787,7 +809,13 @@ static void switch_to_group_chat_interface(MainWindow* win, const gchar* group_n
     if (win->chat_container) {
         gtk_widget_set_no_show_all(win->chat_container, TRUE);
         gtk_widget_set_visible(win->chat_container, FALSE);
+        gtk_widget_set_sensitive(win->chat_container, FALSE);
         gtk_widget_hide(win->chat_container);
+    }
+    
+    // 强制重新布局
+    if (win->right_panel) {
+        gtk_widget_queue_resize(win->right_panel);
     }
     
     // 更新群聊历史（这里可以加载实际的群聊历史）
