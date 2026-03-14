@@ -1,3 +1,6 @@
 [submodule "toxic"]
 	path = toxic
 	url = https://github.com/JFreegman/toxic.git
+[submodule "libtoxic"]
+	path = libtoxic
+	url = ./libtoxic
