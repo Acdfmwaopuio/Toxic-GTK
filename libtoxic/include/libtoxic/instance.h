@@ -19,6 +19,8 @@
 #include "libtoxic/callbacks.h"
 #include "libtoxic/friendlist.h"
 #include "libtoxic/message_queue.h"
+#include "libtoxic/file_transfer.h"
+#include "libtoxic/group_chat.h"
 
 #ifdef __cplusplus
 extern "C" {
@@ -69,6 +71,12 @@ typedef struct ToxicInstance {
     
     /// 消息队列
     MessageQueue *message_queue;
+    
+    /// 文件传输管理器
+    FileTransferManager *file_transfer;
+    
+    /// 群组聊天管理器
+    GroupChatManager *group_chat;
     
     // === 回调系统 ===
     

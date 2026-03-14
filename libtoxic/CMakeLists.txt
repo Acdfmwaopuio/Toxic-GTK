@@ -60,6 +60,16 @@ set(MESSAGE_SOURCES
     src/message/message_queue.c
 )
 
+# 文件传输模块
+set(FILE_SOURCES
+    src/file/file_transfer.c
+)
+
+# 群组聊天模块
+set(GROUP_SOURCES
+    src/group/group_chat.c
+)
+
 # 工具模块
 set(UTILS_SOURCES
     src/utils/misc_tools.c
@@ -72,6 +82,8 @@ set(LIBTOXIC_SOURCES
     ${CONFIG_SOURCES}
     ${FRIENDS_SOURCES}
     ${MESSAGE_SOURCES}
+    ${FILE_SOURCES}
+    ${GROUP_SOURCES}
     ${UTILS_SOURCES}
 )
 

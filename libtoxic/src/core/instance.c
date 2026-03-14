@@ -150,6 +150,12 @@ ToxicInstance *toxic_instance_new(const ToxicConfig *config) {
     // 创建消息队列
     instance->message_queue = message_queue_new(1000);  // 最多 1000 条消息
     
+    // 创建文件传输管理器
+    instance->file_transfer = file_transfer_manager_new(32);  // 最多 32 个并发传输
+    
+    // 创建群组聊天管理器
+    instance->group_chat = group_chat_manager_new(16);  // 最多 16 个群组
+    
     return instance;
 }
 
@@ -200,6 +206,12 @@ void toxic_instance_free(ToxicInstance *instance) {
     }
     if (instance->message_queue) {
         message_queue_free(instance->message_queue);
+    }
+    if (instance->file_transfer) {
+        file_transfer_manager_free(instance->file_transfer);
+    }
+    if (instance->group_chat) {
+        group_chat_manager_free(instance->group_chat);
     }
     
     toxic_config_free(instance->config);
