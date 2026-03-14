@@ -10,14 +10,16 @@
 
 // 回调函数声明
 static void on_window_destroy(GtkWidget* widget, gpointer data);
-static void on_add_friend_clicked(GtkWidget* widget, gpointer data);
+static void on_manage_friends_clicked(GtkWidget* widget, gpointer data);
 static void on_start_chat_clicked(GtkWidget* widget, gpointer data);
 static void on_audio_call_clicked(GtkWidget* widget, gpointer data);
 static void on_video_call_clicked(GtkWidget* widget, gpointer data);
+static void on_home_clicked(GtkWidget* widget, gpointer data);
 static void on_settings_clicked(GtkWidget* widget, gpointer data);
 static void on_about_clicked(GtkWidget* widget, gpointer data);
 static void on_quit_clicked(GtkWidget* widget, gpointer data);
 static void on_send_message_clicked(GtkWidget* widget, gpointer data);
+static void on_friend_selected(GtkTreeView* tree_view, GtkTreePath* path, GtkTreeViewColumn* column, gpointer data);
 
 // UI创建函数声明
 static void create_menu_bar(MainWindow* win);
@@ -25,6 +27,10 @@ static void create_toolbar(MainWindow* win);
 static void create_left_panel(MainWindow* win);
 static void create_right_panel(MainWindow* win);
 static void create_status_bar(MainWindow* win);
+static void create_welcome_interface(MainWindow* win);
+static void create_chat_interface(MainWindow* win);
+static void switch_to_welcome_interface(MainWindow* win);
+static void switch_to_chat_interface(MainWindow* win, const gchar* friend_name);
 
 /**
  * 创建主窗口
@@ -37,8 +43,9 @@ MainWindow* main_window_create(void) {
     }
     
     // 初始化默认值
+    win->current_ui_state = UI_STATE_WELCOME;  // 初始为欢迎界面
     win->current_status = g_strdup("就绪");
-    win->current_chat_friend = NULL;  // 将在create_right_panel中设置
+    win->current_chat_friend = NULL;
     win->friend_count = 0;
     win->connected = FALSE;
     
@@ -143,14 +150,14 @@ static void create_toolbar(MainWindow* win) {
     gtk_toolbar_set_style(GTK_TOOLBAR(win->toolbar), GTK_TOOLBAR_ICONS);
     gtk_box_pack_start(GTK_BOX(win->main_box), win->toolbar, FALSE, FALSE, 0);
     
-    // 添加好友按钮
-    GtkToolItem* add_friend_item = gtk_tool_button_new(
-        gtk_image_new_from_icon_name("list-add", GTK_ICON_SIZE_LARGE_TOOLBAR),
-        "添加好友"
+    // 好友/群组管理按钮（原添加好友按钮）
+    GtkToolItem* manage_friends_item = gtk_tool_button_new(
+        gtk_image_new_from_icon_name("system-users", GTK_ICON_SIZE_LARGE_TOOLBAR),
+        "好友/群组"
     );
-    win->add_friend_button = GTK_WIDGET(add_friend_item);
-    g_signal_connect(win->add_friend_button, "clicked", G_CALLBACK(on_add_friend_clicked), win);
-    gtk_toolbar_insert(GTK_TOOLBAR(win->toolbar), add_friend_item, -1);
+    win->manage_friends_button = GTK_WIDGET(manage_friends_item);
+    g_signal_connect(win->manage_friends_button, "clicked", G_CALLBACK(on_manage_friends_clicked), win);
+    gtk_toolbar_insert(GTK_TOOLBAR(win->toolbar), manage_friends_item, -1);
     
     // 开始聊天按钮
     GtkToolItem* start_chat_item = gtk_tool_button_new(
@@ -182,6 +189,15 @@ static void create_toolbar(MainWindow* win) {
     // 分隔线
     GtkToolItem* separator = gtk_separator_tool_item_new();
     gtk_toolbar_insert(GTK_TOOLBAR(win->toolbar), separator, -1);
+    
+    // Home按钮（返回欢迎界面）
+    GtkToolItem* home_item = gtk_tool_button_new(
+        gtk_image_new_from_icon_name("go-home", GTK_ICON_SIZE_LARGE_TOOLBAR),
+        "返回首页"
+    );
+    win->home_button = GTK_WIDGET(home_item);
+    g_signal_connect(win->home_button, "clicked", G_CALLBACK(on_home_clicked), win);
+    gtk_toolbar_insert(GTK_TOOLBAR(win->toolbar), home_item, -1);
     
     // 设置按钮
     GtkToolItem* settings_item = gtk_tool_button_new(
@@ -252,19 +268,77 @@ static void create_left_panel(MainWindow* win) {
                       0, "user-offline",
                       1, "另一个好友",
                       2, "离线", -1);
+    
+    // 连接好友选择事件
+    g_signal_connect(win->friend_list_view, "row-activated", 
+                    G_CALLBACK(on_friend_selected), win);
 }
 
 /**
- * 创建右侧面板（聊天区域）
+ * 创建右侧面板容器
  */
 static void create_right_panel(MainWindow* win) {
     win->right_panel = gtk_box_new(GTK_ORIENTATION_VERTICAL, 5);
     gtk_container_set_border_width(GTK_CONTAINER(win->right_panel), 5);
     gtk_paned_add2(GTK_PANED(win->content_paned), win->right_panel);
     
-    // 聊天容器（垂直布局）
+    // 创建欢迎界面和聊天界面，但初始只显示欢迎界面
+    create_welcome_interface(win);
+    create_chat_interface(win);
+    
+    // 初始显示欢迎界面
+    switch_to_welcome_interface(win);
+}
+
+/**
+ * 创建欢迎界面
+ */
+static void create_welcome_interface(MainWindow* win) {
+    win->welcome_container = gtk_box_new(GTK_ORIENTATION_VERTICAL, 10);
+    gtk_container_set_border_width(GTK_CONTAINER(win->welcome_container), 10);
+    
+    // 欢迎标签
+    win->welcome_label = gtk_label_new(
+        "欢迎使用 Toxic-GTK!\n\n"
+        "这是一个基于 libtoxcore 和 GTK 3 的即时通讯客户端。\n\n"
+        "功能包括:\n"
+        "• 安全的端到端加密通信\n"
+        "• 好友列表管理\n"
+        "• 一对一文本聊天\n"
+        "• 群组聊天\n"
+        "• 音频和视频通话\n"
+        "• 文件传输\n\n"
+        "要开始使用，请从左侧的好友列表中选择一个好友，\n"
+        "或使用工具栏的'好友/群组'按钮管理联系人。"
+    );
+    gtk_label_set_justify(GTK_LABEL(win->welcome_label), GTK_JUSTIFY_CENTER);
+    gtk_label_set_line_wrap(GTK_LABEL(win->welcome_label), TRUE);
+    gtk_box_pack_start(GTK_BOX(win->welcome_container), win->welcome_label, TRUE, TRUE, 0);
+    
+    // 设置标签样式
+    PangoAttrList* attrs = pango_attr_list_new();
+    pango_attr_list_insert(attrs, pango_attr_scale_new(1.2));
+    pango_attr_list_insert(attrs, pango_attr_weight_new(PANGO_WEIGHT_BOLD));
+    gtk_label_set_attributes(GTK_LABEL(win->welcome_label), attrs);
+}
+
+/**
+ * 创建聊天界面
+ */
+static void create_chat_interface(MainWindow* win) {
     win->chat_container = gtk_box_new(GTK_ORIENTATION_VERTICAL, 5);
-    gtk_box_pack_start(GTK_BOX(win->right_panel), win->chat_container, TRUE, TRUE, 0);
+    
+    // 当前聊天好友标签
+    win->chat_friend_label = gtk_label_new("与 未选择好友 的聊天");
+    gtk_label_set_xalign(GTK_LABEL(win->chat_friend_label), 0.0); // 左对齐
+    PangoAttrList* attrs = pango_attr_list_new();
+    pango_attr_list_insert(attrs, pango_attr_weight_new(PANGO_WEIGHT_BOLD));
+    gtk_label_set_attributes(GTK_LABEL(win->chat_friend_label), attrs);
+    gtk_box_pack_start(GTK_BOX(win->chat_container), win->chat_friend_label, FALSE, FALSE, 0);
+    
+    // 分隔线
+    GtkWidget* separator = gtk_separator_new(GTK_ORIENTATION_HORIZONTAL);
+    gtk_box_pack_start(GTK_BOX(win->chat_container), separator, FALSE, FALSE, 5);
     
     // 聊天历史标签
     GtkWidget* chat_history_label = gtk_label_new("聊天历史");
@@ -285,21 +359,9 @@ static void create_right_panel(MainWindow* win) {
     gtk_text_view_set_wrap_mode(GTK_TEXT_VIEW(win->chat_history_view), GTK_WRAP_WORD_CHAR);
     gtk_container_add(GTK_CONTAINER(win->chat_history_scroll), win->chat_history_view);
     
-    // 添加示例聊天历史
+    // 初始聊天历史为空
     GtkTextBuffer* buffer = gtk_text_view_get_buffer(GTK_TEXT_VIEW(win->chat_history_view));
-    gtk_text_buffer_set_text(buffer,
-        "2026-03-13 10:30:22 示例好友: 你好！\n"
-        "2026-03-13 10:30:25 我: 你好，很高兴见到你！\n"
-        "2026-03-13 10:31:10 示例好友: 这是一个聊天历史示例。\n"
-        "2026-03-13 10:31:25 我: 我明白了，这是为了演示聊天界面。\n"
-        "2026-03-13 10:32:00 示例好友: 是的，右侧面板现在是聊天界面了。\n"
-        "2026-03-13 10:32:15 我: 很好，保留了聊天历史功能。\n"
-        "2026-03-13 10:33:00 示例好友: 你可以在这里发送新消息。\n", -1);
-    
-    // 滚动到底部（显示最新消息）
-    GtkTextIter iter;
-    gtk_text_buffer_get_end_iter(buffer, &iter);
-    gtk_text_view_scroll_to_iter(GTK_TEXT_VIEW(win->chat_history_view), &iter, 0.0, FALSE, 0.0, 0.0);
+    gtk_text_buffer_set_text(buffer, "选择好友后，聊天历史将显示在这里。\n", -1);
     
     // 输入区域容器（水平布局）
     win->chat_input_container = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 5);
@@ -314,14 +376,70 @@ static void create_right_panel(MainWindow* win) {
     win->chat_send_button = gtk_button_new_with_label("发送");
     gtk_box_pack_start(GTK_BOX(win->chat_input_container), win->chat_send_button, FALSE, FALSE, 0);
     
-    // 当前聊天好友标签（初始状态）
-    win->current_chat_friend = g_strdup("未选择好友");
-    
     // 连接发送按钮的回调函数
     g_signal_connect(win->chat_send_button, "clicked", G_CALLBACK(on_send_message_clicked), win);
     
     // 连接输入框的回车键事件
     g_signal_connect(win->chat_input_entry, "activate", G_CALLBACK(on_send_message_clicked), win);
+}
+
+/**
+ * 切换到欢迎界面
+ */
+static void switch_to_welcome_interface(MainWindow* win) {
+    win->current_ui_state = UI_STATE_WELCOME;
+    
+    // 移除当前显示的内容
+    GList* children = gtk_container_get_children(GTK_CONTAINER(win->right_panel));
+    for (GList* iter = children; iter != NULL; iter = iter->next) {
+        gtk_container_remove(GTK_CONTAINER(win->right_panel), GTK_WIDGET(iter->data));
+    }
+    g_list_free(children);
+    
+    // 添加欢迎界面
+    gtk_box_pack_start(GTK_BOX(win->right_panel), win->welcome_container, TRUE, TRUE, 0);
+    
+    // 显示欢迎界面，隐藏聊天界面
+    gtk_widget_show_all(win->welcome_container);
+    
+    // 更新状态
+    main_window_update_status(win, "欢迎界面");
+}
+
+/**
+ * 切换到聊天界面
+ */
+static void switch_to_chat_interface(MainWindow* win, const gchar* friend_name) {
+    win->current_ui_state = UI_STATE_CHAT;
+    
+    // 更新当前聊天好友
+    if (win->current_chat_friend) {
+        g_free(win->current_chat_friend);
+    }
+    win->current_chat_friend = g_strdup(friend_name);
+    
+    // 更新聊天好友标签
+    gchar* label_text = g_strdup_printf("与 %s 的聊天", friend_name);
+    gtk_label_set_text(GTK_LABEL(win->chat_friend_label), label_text);
+    g_free(label_text);
+    
+    // 移除当前显示的内容
+    GList* children = gtk_container_get_children(GTK_CONTAINER(win->right_panel));
+    for (GList* iter = children; iter != NULL; iter = iter->next) {
+        gtk_container_remove(GTK_CONTAINER(win->right_panel), GTK_WIDGET(iter->data));
+    }
+    g_list_free(children);
+    
+    // 添加聊天界面
+    gtk_box_pack_start(GTK_BOX(win->right_panel), win->chat_container, TRUE, TRUE, 0);
+    
+    // 显示聊天界面
+    gtk_widget_show_all(win->chat_container);
+    
+    // 更新状态
+    gchar* status = g_strdup_printf("正在与 %s 聊天", friend_name);
+    main_window_update_status(win, status);
+    g_free(status);
 }
 
 /**
@@ -410,15 +528,7 @@ static void on_window_destroy(GtkWidget* widget, gpointer data) {
     gtk_main_quit();
 }
 
-/**
- * 回调函数：添加好友按钮点击
- */
-static void on_add_friend_clicked(GtkWidget* widget, gpointer data) {
-    (void)widget; // 未使用参数
-    MainWindow* win = (MainWindow*)data;
-    printf("添加好友按钮点击。\n");
-    main_window_update_status(win, "添加好友功能尚未实现");
-}
+
 
 /**
  * 回调函数：开始聊天按钮点击
@@ -540,4 +650,86 @@ static void on_send_message_clicked(GtkWidget* widget, gpointer data) {
     
     // 更新状态
     main_window_update_status(win, "消息已添加到聊天历史");
+}
+
+/**
+ * 回调函数：好友/群组管理按钮点击
+ */
+static void on_manage_friends_clicked(GtkWidget* widget, gpointer data) {
+    (void)widget; // 未使用参数
+    MainWindow* win = (MainWindow*)data;
+    printf("好友/群组管理按钮点击。\n");
+    
+    // 显示管理对话框
+    GtkWidget* dialog = gtk_message_dialog_new(
+        GTK_WINDOW(win->window),
+        GTK_DIALOG_MODAL | GTK_DIALOG_DESTROY_WITH_PARENT,
+        GTK_MESSAGE_INFO,
+        GTK_BUTTONS_OK,
+        "好友/群组管理\n\n"
+        "功能包括:\n"
+        "• 添加/删除好友\n"
+        "• 创建/加入群组\n"
+        "• 管理联系人列表\n\n"
+        "此功能正在开发中。"
+    );
+    
+    gtk_window_set_title(GTK_WINDOW(dialog), "好友/群组管理");
+    gtk_dialog_run(GTK_DIALOG(dialog));
+    gtk_widget_destroy(dialog);
+    
+    main_window_update_status(win, "好友/群组管理功能正在开发中");
+}
+
+/**
+ * 回调函数：Home按钮点击（返回欢迎界面）
+ */
+static void on_home_clicked(GtkWidget* widget, gpointer data) {
+    (void)widget; // 未使用参数
+    MainWindow* win = (MainWindow*)data;
+    printf("Home按钮点击，返回欢迎界面。\n");
+    
+    // 切换到欢迎界面
+    switch_to_welcome_interface(win);
+}
+
+/**
+ * 回调函数：好友选择事件
+ */
+static void on_friend_selected(GtkTreeView* tree_view, GtkTreePath* path, 
+                              GtkTreeViewColumn* column, gpointer data) {
+    (void)tree_view; (void)path; (void)column; // 未使用参数
+    MainWindow* win = (MainWindow*)data;
+    
+    // 获取选中的行
+    GtkTreeSelection* selection = gtk_tree_view_get_selection(tree_view);
+    GtkTreeModel* model;
+    GtkTreeIter iter;
+    
+    if (gtk_tree_selection_get_selected(selection, &model, &iter)) {
+        // 获取好友名称
+        gchar* friend_name = NULL;
+        gtk_tree_model_get(model, &iter, 1, &friend_name, -1);
+        
+        if (friend_name) {
+            printf("选择好友: %s\n", friend_name);
+            
+            // 切换到聊天界面
+            switch_to_chat_interface(win, friend_name);
+            
+            // 更新聊天历史（这里可以加载实际的聊天历史）
+            GtkTextBuffer* buffer = gtk_text_view_get_buffer(GTK_TEXT_VIEW(win->chat_history_view));
+            gtk_text_buffer_set_text(buffer, "", -1); // 清空历史
+            
+            // 添加示例聊天历史
+            GtkTextIter buffer_iter;
+            gtk_text_buffer_get_end_iter(buffer, &buffer_iter);
+            
+            gchar* welcome_msg = g_strdup_printf("你已开始与 %s 聊天。\n", friend_name);
+            gtk_text_buffer_insert(buffer, &buffer_iter, welcome_msg, -1);
+            g_free(welcome_msg);
+            
+            g_free(friend_name);
+        }
+    }
 }
