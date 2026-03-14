@@ -48,11 +48,13 @@ if(NOT GTK3_FOUND)
     message(FATAL_ERROR "GTK3 not found. Install libgtk-3-dev or gtk3-devel")
 endif()
 
-# libtoxcore 依赖
-pkg_check_modules(TOXCORE REQUIRED toxcore)
-if(NOT TOXCORE_FOUND)
-    message(FATAL_ERROR "libtoxcore not found. Install libtoxcore-dev or libtoxcore-devel")
-endif()
+# libtoxcore 依赖（暂时禁用，因为这是空程序）
+# pkg_check_modules(TOXCORE REQUIRED toxcore)
+# if(NOT TOXCORE_FOUND)
+#     message(FATAL_ERROR "libtoxcore not found. Install libtoxcore-dev or libtoxcore-devel")
+# endif()
+set(TOXCORE_INCLUDE_DIRS "")
+set(TOXCORE_LIBRARIES "")
 
 # 可选依赖
 pkg_check_modules(JSONGLIB json-glib-1.0)
@@ -63,7 +65,6 @@ pkg_check_modules(LIBCURL libcurl)
 include_directories(
     ${CMAKE_CURRENT_SOURCE_DIR}/include
     ${GTK3_INCLUDE_DIRS}
-    ${TOXCORE_INCLUDE_DIRS}
 )
 
 if(JSONGLIB_FOUND)
@@ -74,42 +75,18 @@ if(LIBCONFIG_FOUND)
     include_directories(${LIBCONFIG_INCLUDE_DIRS})
 endif()
 
-# 源代码文件
+# 源代码文件（简化版本 - 只包含存在的文件）
 set(SOURCES
     src/main.c
     src/core/app_state.c
-    src/core/friend_list.c
-    src/core/message_queue.c
-    src/core/config_manager.c
-    src/tox/tox_context.c
-    src/tox/tox_events.c
-    src/tox/tox_friends.c
     src/gui/main_window.c
-    src/gui/friend_list_view.c
-    src/gui/chat_manager.c
-    src/gui/settings_dialog.c
-    src/utils/logger.c
-    src/utils/memory.c
-    src/utils/string_utils.c
 )
 
-# 头文件
+# 头文件（简化版本 - 只包含存在的文件）
 set(HEADERS
     include/toxic-gtk.h
     include/core/app_state.h
-    include/core/friend_list.h
-    include/core/message_queue.h
-    include/core/config_manager.h
-    include/tox/tox_context.h
-    include/tox/tox_events.h
-    include/tox/tox_friends.h
     include/gui/main_window.h
-    include/gui/friend_list_view.h
-    include/gui/chat_manager.h
-    include/gui/settings_dialog.h
-    include/utils/logger.h
-    include/utils/memory.h
-    include/utils/string_utils.h
 )
 
 # 可执行文件
@@ -118,7 +95,6 @@ add_executable(toxic-gtk ${SOURCES} ${HEADERS})
 # 链接库
 target_link_libraries(toxic-gtk
     ${GTK3_LIBRARIES}
-    ${TOXCORE_LIBRARIES}
     m  # 数学库
 )
 
@@ -179,14 +155,14 @@ if(BUILD_TESTS)
     endif()
 endif()
 
-# 版本信息
-configure_file(
-    ${CMAKE_CURRENT_SOURCE_DIR}/include/version.h.in
-    ${CMAKE_CURRENT_BINARY_DIR}/include/version.h
-)
-
-# 包含二进制目录
-include_directories(${CMAKE_CURRENT_BINARY_DIR}/include)
+# 版本信息（暂时禁用，因为version.h.in不存在）
+# configure_file(
+#     ${CMAKE_CURRENT_SOURCE_DIR}/include/version.h.in
+#     ${CMAKE_CURRENT_BINARY_DIR}/include/version.h
+# )
+# 
+# # 包含二进制目录
+# include_directories(${CMAKE_CURRENT_BINARY_DIR}/include)
 
 # 输出信息
 message(STATUS "Toxic-GTK Configuration:")
@@ -194,7 +170,7 @@ message(STATUS "  Version: ${PROJECT_VERSION}")
 message(STATUS "  Build type: ${CMAKE_BUILD_TYPE}")
 message(STATUS "  Install prefix: ${CMAKE_INSTALL_PREFIX}")
 message(STATUS "  GTK3 found: ${GTK3_VERSION}")
-message(STATUS "  libtoxcore found: ${TOXCORE_VERSION}")
+message(STATUS "  libtoxcore found: (暂未链接)")
 message(STATUS "  JSON-GLib: ${JSONGLIB_FOUND}")
 message(STATUS "  libconfig: ${LIBCONFIG_FOUND}")
 message(STATUS "  libcurl: ${LIBCURL_FOUND}")
