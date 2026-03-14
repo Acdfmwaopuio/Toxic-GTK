@@ -1,0 +1,12 @@
+toxic/
+build/
+*.o
+*.so
+*.a
+*.pyc
+__pycache__/
+.DS_Store
+.vscode/
+.idea/
+*.swp
+*.swo
