@@ -18,6 +18,7 @@ static void on_settings_clicked(GtkWidget* widget, gpointer data);
 static void on_about_clicked(GtkWidget* widget, gpointer data);
 static void on_quit_clicked(GtkWidget* widget, gpointer data);
 static void on_connect_clicked(GtkWidget* widget, gpointer data);
+static void on_user_info_clicked(GtkWidget* widget, gpointer data);
 static void on_send_message_clicked(GtkWidget* widget, gpointer data);
 static void on_add_friend_clicked(GtkWidget* widget, gpointer data);
 static void on_add_group_clicked(GtkWidget* widget, gpointer data);
@@ -47,6 +48,7 @@ static void create_message_context_menu(MainWindow* win);
 static void create_right_panel(MainWindow* win);
 static void create_status_bar(MainWindow* win);
 static void create_network_status_box(MainWindow* win);
+static void create_user_info_menu(MainWindow* win);
 static void create_welcome_interface(MainWindow* win);
 static void create_chat_interface(MainWindow* win);
 static void create_group_chat_interface(MainWindow* win);
@@ -165,7 +167,31 @@ static void create_toolbar(MainWindow* win) {
     g_signal_connect(win->connect_button, "clicked", G_CALLBACK(on_connect_clicked), win);
     gtk_toolbar_insert(GTK_TOOLBAR(win->toolbar), connect_item, -1);
     
-    // 退出按钮
+    // 本用户的信息按钮（带下拉菜单）
+    GtkToolItem* user_info_item = gtk_menu_tool_button_new(
+        gtk_image_new_from_icon_name("avatar-default", GTK_ICON_SIZE_LARGE_TOOLBAR),
+        "本用户的信息"
+    );
+    win->user_info_button = GTK_WIDGET(user_info_item);
+    
+    // 连接按钮点击事件
+    g_signal_connect(win->user_info_button, "clicked", G_CALLBACK(on_user_info_clicked), win);
+    
+    // 创建用户信息菜单
+    create_user_info_menu(win);
+    
+    // 将菜单关联到菜单工具按钮
+    gtk_menu_tool_button_set_menu(GTK_MENU_TOOL_BUTTON(user_info_item), win->user_info_menu);
+    
+    gtk_toolbar_insert(GTK_TOOLBAR(win->toolbar), user_info_item, -1);
+    
+    // 可伸缩分隔符（将退出按钮推到右侧）
+    GtkToolItem* flex_separator = gtk_separator_tool_item_new();
+    gtk_separator_tool_item_set_draw(GTK_SEPARATOR_TOOL_ITEM(flex_separator), FALSE); // 不绘制分隔线
+    gtk_tool_item_set_expand(GTK_TOOL_ITEM(flex_separator), TRUE); // 可伸缩
+    gtk_toolbar_insert(GTK_TOOLBAR(win->toolbar), flex_separator, -1);
+    
+    // 退出按钮（现在在右侧）
     GtkToolItem* quit_item = gtk_tool_button_new(
         gtk_image_new_from_icon_name("application-exit", GTK_ICON_SIZE_LARGE_TOOLBAR),
         "退出"
@@ -819,6 +845,47 @@ static void create_network_status_box(MainWindow* win) {
 }
 
 /**
+ * 创建用户信息菜单
+ */
+static void create_user_info_menu(MainWindow* win) {
+    // 创建菜单
+    win->user_info_menu = gtk_menu_new();
+    
+    // 头像菜单项（使用图片）
+    GtkWidget* avatar_item = gtk_image_menu_item_new_with_label("头像");
+    GtkWidget* avatar_image = gtk_image_new_from_icon_name("avatar-default", GTK_ICON_SIZE_MENU);
+    gtk_image_menu_item_set_image(GTK_IMAGE_MENU_ITEM(avatar_item), avatar_image);
+    gtk_menu_shell_append(GTK_MENU_SHELL(win->user_info_menu), avatar_item);
+    
+    // 分隔符
+    GtkWidget* separator1 = gtk_separator_menu_item_new();
+    gtk_menu_shell_append(GTK_MENU_SHELL(win->user_info_menu), separator1);
+    
+    // Tox ID菜单项
+    GtkWidget* toxid_item = gtk_menu_item_new_with_label("Tox ID: 5EA682EA8B31041CE37F2A3D...");
+    gtk_menu_shell_append(GTK_MENU_SHELL(win->user_info_menu), toxid_item);
+    
+    // 用户名菜单项
+    GtkWidget* username_item = gtk_menu_item_new_with_label("用户名: OpenClaw-Bot");
+    gtk_menu_shell_append(GTK_MENU_SHELL(win->user_info_menu), username_item);
+    
+    // 个性签名菜单项
+    GtkWidget* status_item = gtk_menu_item_new_with_label("个性签名: 在线");
+    gtk_menu_shell_append(GTK_MENU_SHELL(win->user_info_menu), status_item);
+    
+    // 分隔符
+    GtkWidget* separator2 = gtk_separator_menu_item_new();
+    gtk_menu_shell_append(GTK_MENU_SHELL(win->user_info_menu), separator2);
+    
+    // 编辑信息菜单项（可点击）
+    GtkWidget* edit_item = gtk_menu_item_new_with_label("编辑个人信息");
+    gtk_menu_shell_append(GTK_MENU_SHELL(win->user_info_menu), edit_item);
+    
+    // 显示菜单
+    gtk_widget_show_all(win->user_info_menu);
+}
+
+/**
  * 销毁主窗口
  */
 void main_window_destroy(MainWindow* win) {
@@ -1043,6 +1110,21 @@ static void on_connect_clicked(GtkWidget* widget, gpointer data) {
 }
 
 /**
+ * 回调函数：用户信息按钮点击
+ */
+static void on_user_info_clicked(GtkWidget* widget, gpointer data) {
+    (void)widget; // 未使用参数
+    MainWindow* win = (MainWindow*)data;
+    printf("用户信息按钮点击。\n");
+    
+    // 更新状态栏
+    main_window_update_status(win, "显示用户信息菜单");
+    
+    // 注意：菜单会自动显示，因为这是GtkMenuToolButton
+    // 这个回调是按钮部分被点击时触发，箭头部分点击会显示菜单
+}
+
+/**
  * 回调函数：发送消息按钮点击
  */
 static void on_send_message_clicked(GtkWidget* widget, gpointer data) {
@@ -1138,6 +1220,31 @@ static void on_home_clicked(GtkWidget* widget, gpointer data) {
     printf("DEBUG: 当前UI状态: %d\n", win->current_ui_state);
     printf("DEBUG: right_panel: %p, welcome_container: %p\n", 
            (void*)win->right_panel, (void*)win->welcome_container);
+    
+    // 取消所有列表中的选择状态
+    if (win->friend_list_view) {
+        GtkTreeSelection* selection = gtk_tree_view_get_selection(GTK_TREE_VIEW(win->friend_list_view));
+        if (selection) {
+            gtk_tree_selection_unselect_all(selection);
+            printf("取消好友列表选择状态\n");
+        }
+    }
+    
+    if (win->group_list_view) {
+        GtkTreeSelection* selection = gtk_tree_view_get_selection(GTK_TREE_VIEW(win->group_list_view));
+        if (selection) {
+            gtk_tree_selection_unselect_all(selection);
+            printf("取消群组列表选择状态\n");
+        }
+    }
+    
+    if (win->message_list_view) {
+        GtkTreeSelection* selection = gtk_tree_view_get_selection(GTK_TREE_VIEW(win->message_list_view));
+        if (selection) {
+            gtk_tree_selection_unselect_all(selection);
+            printf("取消消息列表选择状态\n");
+        }
+    }
     
     // 切换到欢迎界面
     switch_to_welcome_interface(win);
