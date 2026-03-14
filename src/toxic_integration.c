@@ -103,13 +103,29 @@ void toxic_integration_free(ToxicIntegration *ctx) {
  * 连接到 Tox 网络
  */
 int toxic_integration_connect(ToxicIntegration *ctx) {
-    if (!ctx || !ctx->tox) {
+    if (!ctx) {
         return -1;
     }
     
-    if (ctx->running) {
+    if (ctx->running && ctx->tox) {
         printf("⚠️  已经在运行中\n");
         return 0;
+    }
+    
+    // 如果实例不存在，重新创建
+    if (!ctx->tox) {
+        printf("🔄 重新创建 Toxic 实例...\n");
+        ctx->tox = toxic_instance_new(ctx->config);
+        if (!ctx->tox) {
+            fprintf(stderr, "错误：重新创建实例失败\n");
+            return -1;
+        }
+        
+        // 重新设置回调
+        ToxicCallbacks cbs = {0};
+        cbs.on_connection = on_connection_status;
+        cbs.user_data = ctx;
+        toxic_set_callbacks(ctx->tox, &cbs);
     }
     
     printf("🚀 开始连接 Tox 网络...\n");
@@ -157,6 +173,10 @@ void toxic_integration_disconnect(ToxicIntegration *ctx) {
     // 停止实例
     toxic_instance_stop(ctx->tox);
     toxic_instance_join(ctx->tox);
+    
+    // 释放实例（但不释放 config）
+    toxic_instance_free(ctx->tox);
+    ctx->tox = NULL;
     
     ctx->running = FALSE;
     ctx->connected = FALSE;
