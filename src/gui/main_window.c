@@ -32,6 +32,8 @@ static void create_message_context_menu(MainWindow* win);
 static gboolean on_message_button_press(GtkWidget* widget, GdkEventButton* event, gpointer data);
 static void on_goto_chat_clicked(GtkWidget* widget, gpointer data);
 static void on_delete_message_clicked(GtkWidget* widget, gpointer data);
+static void on_group_double_clicked(GtkTreeView* tree_view, GtkTreePath* path, GtkTreeViewColumn* column, gpointer data);
+static void on_message_double_clicked(GtkTreeView* tree_view, GtkTreePath* path, GtkTreeViewColumn* column, gpointer data);
 
 // UI创建函数声明
 static void create_toolbar(MainWindow* win);
@@ -231,6 +233,10 @@ static void create_group_list(MainWindow* win) {
     // 连接右键点击事件
     g_signal_connect(win->group_list_view, "button-press-event", 
                     G_CALLBACK(on_group_button_press), win);
+    
+    // 连接双击事件（进入群聊）
+    g_signal_connect(win->group_list_view, "row-activated", 
+                    G_CALLBACK(on_group_double_clicked), win);
 }
 
 /**
@@ -296,6 +302,10 @@ static void create_message_list(MainWindow* win) {
     // 连接右键点击事件
     g_signal_connect(win->message_list_view, "button-press-event", 
                     G_CALLBACK(on_message_button_press), win);
+    
+    // 连接双击事件（转到对应聊天）
+    g_signal_connect(win->message_list_view, "row-activated", 
+                    G_CALLBACK(on_message_double_clicked), win);
 }
 
 /**
@@ -395,15 +405,11 @@ static void create_right_panel(MainWindow* win) {
     create_chat_interface(win);
     create_group_chat_interface(win);
     
-    // 将三个容器都添加到right_panel中
+    // 初始只添加欢迎界面到right_panel
     gtk_box_pack_start(GTK_BOX(win->right_panel), win->welcome_container, TRUE, TRUE, 0);
-    gtk_box_pack_start(GTK_BOX(win->right_panel), win->chat_container, TRUE, TRUE, 0);
-    gtk_box_pack_start(GTK_BOX(win->right_panel), win->group_chat_container, TRUE, TRUE, 0);
     
-    // 初始显示欢迎界面，隐藏其他界面
+    // 初始显示欢迎界面
     gtk_widget_show_all(win->welcome_container);
-    gtk_widget_hide(win->chat_container);
-    gtk_widget_hide(win->group_chat_container);
     
     // 设置初始状态
     win->current_ui_state = UI_STATE_WELCOME;
@@ -600,25 +606,30 @@ static void switch_to_welcome_interface(MainWindow* win) {
     printf("DEBUG: 切换到欢迎界面\n");
     win->current_ui_state = UI_STATE_WELCOME;
     
+    if (!win->right_panel) {
+        printf("ERROR: switch_to_welcome_interface: right_panel为NULL\n");
+        return;
+    }
+    
     if (!win->welcome_container) {
         printf("ERROR: switch_to_welcome_interface: welcome_container为NULL\n");
         return;
     }
     
-    if (!win->chat_container) {
-        printf("ERROR: switch_to_welcome_interface: chat_container为NULL\n");
-        return;
+    // 移除当前显示的内容
+    GList* children = gtk_container_get_children(GTK_CONTAINER(win->right_panel));
+    if (children) {
+        for (GList* iter = children; iter != NULL; iter = iter->next) {
+            if (iter->data) {
+                gtk_container_remove(GTK_CONTAINER(win->right_panel), GTK_WIDGET(iter->data));
+            }
+        }
+        g_list_free(children);
     }
     
-    if (!win->group_chat_container) {
-        printf("ERROR: switch_to_welcome_interface: group_chat_container为NULL\n");
-        return;
-    }
-    
-    // 显示欢迎界面，隐藏其他界面
+    // 添加欢迎界面
+    gtk_box_pack_start(GTK_BOX(win->right_panel), win->welcome_container, TRUE, TRUE, 0);
     gtk_widget_show_all(win->welcome_container);
-    gtk_widget_hide(win->chat_container);
-    gtk_widget_hide(win->group_chat_container);
     
     // 更新状态
     main_window_update_status(win, "欢迎界面");
@@ -655,15 +666,30 @@ static void switch_to_chat_interface(MainWindow* win, const gchar* friend_name) 
         return;
     }
     
-    if (!win->group_chat_container) {
-        printf("ERROR: switch_to_chat_interface: group_chat_container为NULL\n");
+    if (!win->right_panel) {
+        printf("ERROR: switch_to_chat_interface: right_panel为NULL\n");
         return;
     }
     
-    // 显示聊天界面，隐藏其他界面
+    if (!win->chat_container) {
+        printf("ERROR: switch_to_chat_interface: chat_container为NULL\n");
+        return;
+    }
+    
+    // 移除当前显示的内容
+    GList* children = gtk_container_get_children(GTK_CONTAINER(win->right_panel));
+    if (children) {
+        for (GList* iter = children; iter != NULL; iter = iter->next) {
+            if (iter->data) {
+                gtk_container_remove(GTK_CONTAINER(win->right_panel), GTK_WIDGET(iter->data));
+            }
+        }
+        g_list_free(children);
+    }
+    
+    // 添加聊天界面
+    gtk_box_pack_start(GTK_BOX(win->right_panel), win->chat_container, TRUE, TRUE, 0);
     gtk_widget_show_all(win->chat_container);
-    gtk_widget_hide(win->welcome_container);
-    gtk_widget_hide(win->group_chat_container);
     
     // 更新聊天历史（这里可以加载实际的聊天历史）
     GtkTextBuffer* buffer = gtk_text_view_get_buffer(GTK_TEXT_VIEW(win->chat_history_view));
@@ -706,17 +732,30 @@ static void switch_to_group_chat_interface(MainWindow* win, const gchar* group_n
         return;
     }
     
+    if (!win->right_panel) {
+        printf("ERROR: switch_to_group_chat_interface: right_panel为NULL\n");
+        return;
+    }
+    
     if (!win->group_chat_container) {
         printf("ERROR: switch_to_group_chat_interface: group_chat_container为NULL\n");
         return;
     }
     
-    // 显示群聊界面，隐藏其他界面
-    gtk_widget_show_all(win->group_chat_container);
-    gtk_widget_hide(win->welcome_container);
-    if (win->chat_container) {
-        gtk_widget_hide(win->chat_container);
+    // 移除当前显示的内容
+    GList* children = gtk_container_get_children(GTK_CONTAINER(win->right_panel));
+    if (children) {
+        for (GList* iter = children; iter != NULL; iter = iter->next) {
+            if (iter->data) {
+                gtk_container_remove(GTK_CONTAINER(win->right_panel), GTK_WIDGET(iter->data));
+            }
+        }
+        g_list_free(children);
     }
+    
+    // 添加群聊界面
+    gtk_box_pack_start(GTK_BOX(win->right_panel), win->group_chat_container, TRUE, TRUE, 0);
+    gtk_widget_show_all(win->group_chat_container);
     
     // 更新群聊历史（这里可以加载实际的群聊历史）
     GtkTextBuffer* buffer = gtk_text_view_get_buffer(GTK_TEXT_VIEW(win->group_chat_history_view));
@@ -1556,6 +1595,69 @@ static void on_delete_message_clicked(GtkWidget* widget, gpointer data) {
             gtk_widget_destroy(dialog);
             g_free(sender_name);
             g_free(preview);
+        }
+    }
+}
+
+/**
+ * 回调函数：群组列表双击事件
+ */
+static void on_group_double_clicked(GtkTreeView* tree_view, GtkTreePath* path, 
+                                   GtkTreeViewColumn* column, gpointer data) {
+    (void)tree_view; (void)path; (void)column; // 未使用参数
+    MainWindow* win = (MainWindow*)data;
+    
+    // 获取选中的行
+    GtkTreeSelection* selection = gtk_tree_view_get_selection(tree_view);
+    GtkTreeModel* model;
+    GtkTreeIter iter;
+    
+    if (gtk_tree_selection_get_selected(selection, &model, &iter)) {
+        // 获取群组名称
+        gchar* group_name = NULL;
+        gtk_tree_model_get(model, &iter, 1, &group_name, -1);
+        
+        if (group_name) {
+            printf("双击群组: %s，进入群聊\n", group_name);
+            // 切换到群聊界面
+            switch_to_group_chat_interface(win, group_name);
+            g_free(group_name);
+        }
+    }
+}
+
+/**
+ * 回调函数：消息列表双击事件
+ */
+static void on_message_double_clicked(GtkTreeView* tree_view, GtkTreePath* path, 
+                                     GtkTreeViewColumn* column, gpointer data) {
+    (void)tree_view; (void)path; (void)column; // 未使用参数
+    MainWindow* win = (MainWindow*)data;
+    
+    // 获取选中的行
+    GtkTreeSelection* selection = gtk_tree_view_get_selection(tree_view);
+    GtkTreeModel* model;
+    GtkTreeIter iter;
+    
+    if (gtk_tree_selection_get_selected(selection, &model, &iter)) {
+        // 获取发送者名称
+        gchar* sender_name = NULL;
+        gtk_tree_model_get(model, &iter, 1, &sender_name, -1);
+        
+        if (sender_name) {
+            printf("双击消息: %s，转到对应聊天\n", sender_name);
+            
+            // 检查发送者是好友还是群组
+            // 这里简单假设：如果发送者名称包含"群组"字样，则进入群聊，否则进入好友聊天
+            if (g_strrstr(sender_name, "群组") != NULL || g_strrstr(sender_name, "Group") != NULL) {
+                // 切换到群聊界面
+                switch_to_group_chat_interface(win, sender_name);
+            } else {
+                // 切换到聊天界面
+                switch_to_chat_interface(win, sender_name);
+            }
+            
+            g_free(sender_name);
         }
     }
 }
