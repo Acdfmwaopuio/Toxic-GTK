@@ -18,11 +18,9 @@
 #include "libtoxic/config.h"
 #include "libtoxic/paths.h"
 #include "libtoxic/misc_tools.h"
-
-// 向前声明（后续实现）
-// #include "libtoxic/instance.h"
-// #include "libtoxic/callbacks.h"
-// #include "libtoxic/friends.h"
+#include "libtoxic/instance.h"
+#include "libtoxic/callbacks.h"
+#include "libtoxic/friends.h"
 // #include "libtoxic/message.h"
 
 #ifdef __cplusplus

@@ -37,12 +37,12 @@ link_directories(
 
 # === 源文件 ===
 
-# 核心模块（待实现）
-# set(CORE_SOURCES
-#     src/core/instance.c
-#     src/core/tox_wrapper.c
-#     src/core/callbacks.c
-# )
+# 核心模块
+set(CORE_SOURCES
+    src/core/instance.c
+    src/core/tox_wrapper.c
+    src/core/callbacks.c
+)
 
 # 配置模块
 set(CONFIG_SOURCES
@@ -50,11 +50,11 @@ set(CONFIG_SOURCES
     src/utils/paths.c
 )
 
-# 好友模块（待实现）
-# set(FRIENDS_SOURCES
-#     src/friends/friendlist.c
-#     src/friends/friend_ops.c
-# )
+# 好友模块
+set(FRIENDS_SOURCES
+    # src/friends/friendlist.c
+    # src/friends/friend_ops.c
+)
 
 # 消息模块（待实现）
 # set(MESSAGE_SOURCES
@@ -70,7 +70,7 @@ set(UTILS_SOURCES
 
 # 所有源文件
 set(LIBTOXIC_SOURCES
-    # ${CORE_SOURCES}
+    ${CORE_SOURCES}
     ${CONFIG_SOURCES}
     # ${FRIENDS_SOURCES}
     # ${MESSAGE_SOURCES}
@@ -127,6 +127,10 @@ add_test(NAME test_utils COMMAND test_utils)
 # 基础示例
 add_executable(basic_client examples/basic_client.c)
 target_link_libraries(basic_client toxic)
+
+# 实例测试
+add_executable(test_instance examples/test_instance.c)
+target_link_libraries(test_instance toxic)
 
 # === 安装 ===
 
