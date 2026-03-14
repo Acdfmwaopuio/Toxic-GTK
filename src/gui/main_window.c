@@ -893,7 +893,7 @@ static void show_user_info_dialog(MainWindow* win) {
     GtkWidget* avatar_image = NULL;
     if (win->avatar_path && win->avatar_path[0] != '\0') {
         // 尝试加载实际头像图片
-        GdkPixbuf* pixbuf = gdk_pixbuf_new_from_file_at_scale(win->avatar_path, 96, 96, TRUE, NULL);
+        GdkPixbuf* pixbuf = gdk_pixbuf_new_from_file(win->avatar_path, NULL);
         if (pixbuf) {
             avatar_image = gtk_image_new_from_pixbuf(pixbuf);
             g_object_unref(pixbuf);
