@@ -28,6 +28,7 @@ static void download_avatar_clicked(GtkWidget* widget, gpointer data);
 static void browse_datafile_clicked(GtkWidget* widget, gpointer data);
 static void check_datafile_clicked(GtkWidget* widget, gpointer data);
 static void create_datafile_clicked(GtkWidget* widget, gpointer data);
+static void save_datafile_clicked(GtkWidget* widget, gpointer data);
 static void on_send_message_clicked(GtkWidget* widget, gpointer data);
 static void on_add_friend_clicked(GtkWidget* widget, gpointer data);
 static void on_add_group_clicked(GtkWidget* widget, gpointer data);
@@ -1030,11 +1031,15 @@ static void show_user_info_dialog(MainWindow* win) {
     GtkWidget* create_btn = gtk_button_new_with_label("创建新文件");
     gtk_box_pack_start(GTK_BOX(datafile_button_box), create_btn, FALSE, FALSE, 0);
     
+    GtkWidget* save_btn = gtk_button_new_with_label("💾 立即持久化");
+    gtk_box_pack_start(GTK_BOX(datafile_button_box), save_btn, FALSE, FALSE, 0);
+    
     // 状态标签
     GtkWidget* datafile_status_label = gtk_label_new("");
     gtk_label_set_xalign(GTK_LABEL(datafile_status_label), 0.0);
     gtk_label_set_line_wrap(GTK_LABEL(datafile_status_label), TRUE);
     gtk_box_pack_start(GTK_BOX(datafile_box), datafile_status_label, FALSE, FALSE, 0);
+    g_object_set_data(G_OBJECT(dialog), "datafile_status_label", datafile_status_label);
     
     // 显示所有部件
     gtk_widget_show_all(content_area);
@@ -1068,6 +1073,7 @@ static void show_user_info_dialog(MainWindow* win) {
                          datafile_status_label, 0, 0);
     g_signal_connect_data(create_btn, "clicked", G_CALLBACK(create_datafile_clicked), 
                          datafile_status_label, 0, 0);
+    g_signal_connect(save_btn, "clicked", G_CALLBACK(save_datafile_clicked), win);
     
     // 运行对话框
     gtk_dialog_run(GTK_DIALOG(dialog));
@@ -2484,4 +2490,47 @@ static void create_datafile_clicked(GtkWidget* widget, gpointer data) {
     } else {
         gtk_label_set_text(GTK_LABEL(status_label), "❌ 无法创建文件（权限问题？）");
     }
+}
+
+/**
+ * 回调函数：立即持久化 Tox 数据
+ */
+static void save_datafile_clicked(GtkWidget* widget, gpointer data) {
+    (void)widget;
+    MainWindow* win = (MainWindow*)data;
+    
+    // 获取父对话框
+    GtkWidget* parent_dialog = gtk_widget_get_toplevel(widget);
+    if (!GTK_IS_DIALOG(parent_dialog)) {
+        return;
+    }
+    
+    // 获取状态标签
+    GtkWidget* datafile_status_label = GTK_WIDGET(g_object_get_data(G_OBJECT(parent_dialog), "datafile_status_label"));
+    
+    // 检查是否有 toxic_ctx
+#ifdef HAVE_LIBTOXIC
+    if (!win->toxic_ctx) {
+        if (datafile_status_label) {
+            gtk_label_set_text(GTK_LABEL(datafile_status_label), "❌ Tox 未初始化");
+        }
+        return;
+    }
+    
+    // 保存数据
+    printf("💾 手动保存 Tox 数据...\n");
+    int ret = toxic_instance_save(win->toxic_ctx->tox);
+    
+    if (datafile_status_label) {
+        if (ret == 0) {
+            gtk_label_set_text(GTK_LABEL(datafile_status_label), "✅ 数据已保存到文件");
+        } else {
+            gtk_label_set_text(GTK_LABEL(datafile_status_label), "❌ 保存失败");
+        }
+    }
+#else
+    if (datafile_status_label) {
+        gtk_label_set_text(GTK_LABEL(datafile_status_label), "❌ 不支持 libtoxic");
+    }
+#endif
 }
