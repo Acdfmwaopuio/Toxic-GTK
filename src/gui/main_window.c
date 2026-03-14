@@ -412,12 +412,19 @@ static void create_right_panel(MainWindow* win) {
     
     // 初始显示欢迎界面，隐藏其他界面
     gtk_widget_show_all(win->welcome_container);
-    gtk_widget_hide(win->chat_container);
-    gtk_widget_hide(win->group_chat_container);
     
-    // 确保隐藏的容器不显示
-    gtk_widget_set_no_show_all(win->chat_container, TRUE);
-    gtk_widget_set_no_show_all(win->group_chat_container, TRUE);
+    // 隐藏其他界面并确保不占据空间
+    if (win->chat_container) {
+        gtk_widget_set_no_show_all(win->chat_container, TRUE);
+        gtk_widget_hide(win->chat_container);
+        gtk_widget_set_visible(win->chat_container, FALSE);
+    }
+    
+    if (win->group_chat_container) {
+        gtk_widget_set_no_show_all(win->group_chat_container, TRUE);
+        gtk_widget_hide(win->group_chat_container);
+        gtk_widget_set_visible(win->group_chat_container, FALSE);
+    }
     
     // 设置初始状态
     win->current_ui_state = UI_STATE_WELCOME;
@@ -434,7 +441,7 @@ static void create_welcome_interface(MainWindow* win) {
     // 欢迎标签
     win->welcome_label = gtk_label_new(
         "欢迎使用 Toxic-GTK!\n\n"
-        "这是一个基于 libtoxcore 和 GTK 3 的即时通讯客户端。\n\n"
+        "这是一个基于 Toxic 和 GTK 3 的即时通讯客户端。\n\n"
         "功能包括:\n"
         "- 安全的端到端加密通信\n"
         "- 好友列表管理\n"
@@ -629,15 +636,26 @@ static void switch_to_welcome_interface(MainWindow* win) {
         return;
     }
     
-    // 显示欢迎界面，隐藏其他界面
-    gtk_widget_set_no_show_all(win->welcome_container, FALSE);
-    gtk_widget_show_all(win->welcome_container);
+    // 显示欢迎界面
+    if (win->welcome_container) {
+        gtk_widget_set_no_show_all(win->welcome_container, FALSE);
+        gtk_widget_set_visible(win->welcome_container, TRUE);
+        gtk_widget_show_all(win->welcome_container);
+    }
     
-    gtk_widget_set_no_show_all(win->chat_container, TRUE);
-    gtk_widget_hide(win->chat_container);
+    // 隐藏聊天界面
+    if (win->chat_container) {
+        gtk_widget_set_no_show_all(win->chat_container, TRUE);
+        gtk_widget_set_visible(win->chat_container, FALSE);
+        gtk_widget_hide(win->chat_container);
+    }
     
-    gtk_widget_set_no_show_all(win->group_chat_container, TRUE);
-    gtk_widget_hide(win->group_chat_container);
+    // 隐藏群聊界面
+    if (win->group_chat_container) {
+        gtk_widget_set_no_show_all(win->group_chat_container, TRUE);
+        gtk_widget_set_visible(win->group_chat_container, FALSE);
+        gtk_widget_hide(win->group_chat_container);
+    }
     
     // 更新状态
     main_window_update_status(win, "欢迎界面");
@@ -684,15 +702,26 @@ static void switch_to_chat_interface(MainWindow* win, const gchar* friend_name) 
         return;
     }
     
-    // 显示聊天界面，隐藏其他界面
-    gtk_widget_set_no_show_all(win->chat_container, FALSE);
-    gtk_widget_show_all(win->chat_container);
+    // 显示聊天界面
+    if (win->chat_container) {
+        gtk_widget_set_no_show_all(win->chat_container, FALSE);
+        gtk_widget_set_visible(win->chat_container, TRUE);
+        gtk_widget_show_all(win->chat_container);
+    }
     
-    gtk_widget_set_no_show_all(win->welcome_container, TRUE);
-    gtk_widget_hide(win->welcome_container);
+    // 隐藏欢迎界面
+    if (win->welcome_container) {
+        gtk_widget_set_no_show_all(win->welcome_container, TRUE);
+        gtk_widget_set_visible(win->welcome_container, FALSE);
+        gtk_widget_hide(win->welcome_container);
+    }
     
-    gtk_widget_set_no_show_all(win->group_chat_container, TRUE);
-    gtk_widget_hide(win->group_chat_container);
+    // 隐藏群聊界面
+    if (win->group_chat_container) {
+        gtk_widget_set_no_show_all(win->group_chat_container, TRUE);
+        gtk_widget_set_visible(win->group_chat_container, FALSE);
+        gtk_widget_hide(win->group_chat_container);
+    }
     
     // 更新聊天历史（这里可以加载实际的聊天历史）
     GtkTextBuffer* buffer = gtk_text_view_get_buffer(GTK_TEXT_VIEW(win->chat_history_view));
@@ -740,15 +769,24 @@ static void switch_to_group_chat_interface(MainWindow* win, const gchar* group_n
         return;
     }
     
-    // 显示群聊界面，隐藏其他界面
-    gtk_widget_set_no_show_all(win->group_chat_container, FALSE);
-    gtk_widget_show_all(win->group_chat_container);
+    // 显示群聊界面
+    if (win->group_chat_container) {
+        gtk_widget_set_no_show_all(win->group_chat_container, FALSE);
+        gtk_widget_set_visible(win->group_chat_container, TRUE);
+        gtk_widget_show_all(win->group_chat_container);
+    }
     
-    gtk_widget_set_no_show_all(win->welcome_container, TRUE);
-    gtk_widget_hide(win->welcome_container);
+    // 隐藏欢迎界面
+    if (win->welcome_container) {
+        gtk_widget_set_no_show_all(win->welcome_container, TRUE);
+        gtk_widget_set_visible(win->welcome_container, FALSE);
+        gtk_widget_hide(win->welcome_container);
+    }
     
+    // 隐藏聊天界面
     if (win->chat_container) {
         gtk_widget_set_no_show_all(win->chat_container, TRUE);
+        gtk_widget_set_visible(win->chat_container, FALSE);
         gtk_widget_hide(win->chat_container);
     }
     
@@ -851,12 +889,17 @@ static void create_network_status_box(MainWindow* win) {
  */
 void main_window_destroy(MainWindow* win) {
     if (win) {
+        // 释放字符串
         if (win->current_status) {
             g_free(win->current_status);
+            win->current_status = NULL;
         }
         if (win->current_chat_friend) {
             g_free(win->current_chat_friend);
+            win->current_chat_friend = NULL;
         }
+        
+        // 释放主结构体
         free(win);
     }
 }
@@ -956,7 +999,12 @@ static void on_window_destroy(GtkWidget* widget, gpointer data) {
     (void)widget; // 未使用参数
     MainWindow* win = (MainWindow*)data;
     printf("主窗口关闭。\n");
-    main_window_destroy(win);
+    
+    // 防止重复销毁
+    if (win) {
+        main_window_destroy(win);
+    }
+    
     gtk_main_quit();
 }
 
@@ -1018,7 +1066,7 @@ static void on_about_clicked(GtkWidget* widget, gpointer data) {
         GTK_MESSAGE_INFO,
         GTK_BUTTONS_OK,
         "Toxic-GTK\n版本 0.1.0 (开发版)\n\n"
-        "基于 libtoxcore 和 GTK 3 的即时通讯客户端。\n"
+        "基于 Toxic 和 GTK 3 的即时通讯客户端。\n"
         "这是一个开发中的应用程序。"
     );
     
