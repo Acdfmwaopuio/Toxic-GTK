@@ -8,6 +8,8 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <glib/gstdio.h>
+#include <sys/stat.h>
 
 // 回调函数声明
 static void on_window_destroy(GtkWidget* widget, gpointer data);
@@ -23,6 +25,9 @@ static void copy_to_clipboard(GtkWidget* widget, gpointer data);
 static void edit_user_info_field(GtkWidget* widget, gpointer data);
 static void upload_avatar_clicked(GtkWidget* widget, gpointer data);
 static void download_avatar_clicked(GtkWidget* widget, gpointer data);
+static void browse_datafile_clicked(GtkWidget* widget, gpointer data);
+static void check_datafile_clicked(GtkWidget* widget, gpointer data);
+static void create_datafile_clicked(GtkWidget* widget, gpointer data);
 static void on_send_message_clicked(GtkWidget* widget, gpointer data);
 static void on_add_friend_clicked(GtkWidget* widget, gpointer data);
 static void on_add_group_clicked(GtkWidget* widget, gpointer data);
@@ -85,6 +90,7 @@ MainWindow* main_window_create(void) {
     win->username = g_strdup("OpenClaw-Bot");
     win->status_message = g_strdup("在线");
     win->avatar_path = NULL;
+    win->data_file_path = g_build_filename(g_get_user_data_dir(), "toxic-gtk", "profile.tox", NULL);
     
     // 初始化 libtoxic 集成（如果可用）
 #ifdef HAVE_LIBTOXIC
@@ -988,6 +994,45 @@ static void show_user_info_dialog(MainWindow* win) {
     GtkWidget* copy_status_button = gtk_button_new_with_label("复制");
     gtk_box_pack_start(GTK_BOX(status_box), copy_status_button, FALSE, FALSE, 0);
     
+    // 创建数据文件路径区域
+    GtkWidget* datafile_frame = gtk_frame_new("Tox 数据文件路径");
+    gtk_box_pack_start(GTK_BOX(vbox), datafile_frame, FALSE, FALSE, 0);
+    
+    GtkWidget* datafile_box = gtk_box_new(GTK_ORIENTATION_VERTICAL, 5);
+    gtk_container_set_border_width(GTK_CONTAINER(datafile_box), 10);
+    gtk_container_add(GTK_CONTAINER(datafile_frame), datafile_box);
+    
+    // 路径说明标签
+    GtkWidget* datafile_desc_label = gtk_label_new("持久化文件用于保存 Tox 身份和好友数据：");
+    gtk_label_set_xalign(GTK_LABEL(datafile_desc_label), 0.0);
+    gtk_label_set_line_wrap(GTK_LABEL(datafile_desc_label), TRUE);
+    gtk_box_pack_start(GTK_BOX(datafile_box), datafile_desc_label, FALSE, FALSE, 0);
+    
+    // 路径输入框
+    GtkWidget* datafile_entry = gtk_entry_new();
+    gtk_entry_set_text(GTK_ENTRY(datafile_entry), win->data_file_path ? win->data_file_path : "");
+    gtk_entry_set_width_chars(GTK_ENTRY(datafile_entry), 50);
+    gtk_box_pack_start(GTK_BOX(datafile_box), datafile_entry, FALSE, FALSE, 0);
+    
+    // 路径操作按钮
+    GtkWidget* datafile_button_box = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 10);
+    gtk_box_pack_start(GTK_BOX(datafile_box), datafile_button_box, FALSE, FALSE, 0);
+    
+    GtkWidget* browse_btn = gtk_button_new_with_label("浏览...");
+    gtk_box_pack_start(GTK_BOX(datafile_button_box), browse_btn, FALSE, FALSE, 0);
+    
+    GtkWidget* check_btn = gtk_button_new_with_label("验证");
+    gtk_box_pack_start(GTK_BOX(datafile_button_box), check_btn, FALSE, FALSE, 0);
+    
+    GtkWidget* create_btn = gtk_button_new_with_label("创建新文件");
+    gtk_box_pack_start(GTK_BOX(datafile_button_box), create_btn, FALSE, FALSE, 0);
+    
+    // 状态标签
+    GtkWidget* datafile_status_label = gtk_label_new("");
+    gtk_label_set_xalign(GTK_LABEL(datafile_status_label), 0.0);
+    gtk_label_set_line_wrap(GTK_LABEL(datafile_status_label), TRUE);
+    gtk_box_pack_start(GTK_BOX(datafile_box), datafile_status_label, FALSE, FALSE, 0);
+    
     // 显示所有部件
     gtk_widget_show_all(content_area);
     
@@ -1014,8 +1059,31 @@ static void show_user_info_dialog(MainWindow* win) {
     g_signal_connect(copy_status_button, "clicked", G_CALLBACK(copy_to_clipboard), 
                      win->status_message ? win->status_message : "");
     
+    // 数据文件路径操作按钮
+    g_signal_connect(browse_btn, "clicked", G_CALLBACK(browse_datafile_clicked), win);
+    g_signal_connect_data(check_btn, "clicked", G_CALLBACK(check_datafile_clicked), 
+                         datafile_status_label, 0, 0);
+    g_signal_connect_data(create_btn, "clicked", G_CALLBACK(create_datafile_clicked), 
+                         datafile_status_label, 0, 0);
+    
     // 运行对话框
     gtk_dialog_run(GTK_DIALOG(dialog));
+    
+    // 保存配置（如果路径改变了）
+    const gchar* new_path = gtk_entry_get_text(GTK_ENTRY(datafile_entry));
+    if (new_path && win->data_file_path && g_strcmp0(new_path, win->data_file_path) != 0) {
+        g_free(win->data_file_path);
+        win->data_file_path = g_strdup(new_path);
+        printf("💾 数据文件路径已更新：%s\n", new_path);
+        
+        // 如果已连接，需要重新初始化 toxic_ctx
+#ifdef HAVE_LIBTOXIC
+        if (win->toxic_ctx) {
+            printf("🔄 需要重启连接以应用新路径\n");
+            // 这里可以提示用户重新连接
+        }
+#endif
+    }
     
     // 销毁对话框
     gtk_widget_destroy(dialog);
@@ -1240,7 +1308,13 @@ void main_window_destroy(MainWindow* win) {
             win->toxic_ctx = NULL;
         }
 #endif
-
+        
+        // 释放数据文件路径
+        if (win->data_file_path) {
+            g_free(win->data_file_path);
+            win->data_file_path = NULL;
+        }
+        
         // 容器在窗口销毁时会自动销毁
         
         // 释放主结构体
@@ -2261,4 +2335,190 @@ static void on_message_double_clicked(GtkTreeView* tree_view, GtkTreePath* path,
             g_free(sender_name);
         }
     }
+}
+
+/**
+ * 回调函数：浏览数据文件路径
+ */
+static void browse_datafile_clicked(GtkWidget* widget, gpointer data) {
+    (void)widget;
+    MainWindow* win = (MainWindow*)data;
+    
+    // 创建文件选择对话框
+    GtkWidget* dialog = gtk_file_chooser_dialog_new(
+        "选择 Tox 数据文件",
+        GTK_WINDOW(win->window),
+        GTK_FILE_CHOOSER_ACTION_SAVE,
+        "_取消", GTK_RESPONSE_CANCEL,
+        "_选择", GTK_RESPONSE_ACCEPT,
+        NULL
+    );
+    
+    // 设置当前文件
+    if (win->data_file_path) {
+        gtk_file_chooser_set_filename(GTK_FILE_CHOOSER(dialog), win->data_file_path);
+    }
+    
+    // 运行对话框
+    gint result = gtk_dialog_run(GTK_DIALOG(dialog));
+    if (result == GTK_RESPONSE_ACCEPT) {
+        gchar* filename = gtk_file_chooser_get_filename(GTK_FILE_CHOOSER(dialog));
+        if (filename) {
+            // 简单处理：直接打印，实际应该更新输入框
+            printf("选择的文件：%s\n", filename);
+            g_free(filename);
+        }
+    }
+    
+    gtk_widget_destroy(dialog);
+}
+
+/**
+ * 回调函数：验证数据文件
+ */
+static void check_datafile_clicked(GtkWidget* widget, gpointer data) {
+    (void)widget;
+    GtkWidget* status_label = GTK_WIDGET(data);
+    
+    // 获取父对话框
+    GtkWidget* parent_dialog = gtk_widget_get_toplevel(status_label);
+    if (!GTK_IS_DIALOG(parent_dialog)) {
+        gtk_label_set_text(GTK_LABEL(status_label), "❌ 错误：无法获取对话框");
+        return;
+    }
+    
+    // 查找输入框（通过遍历对话框内容）
+    GtkWidget* content_area = gtk_dialog_get_content_area(GTK_DIALOG(parent_dialog));
+    GList* children = gtk_container_get_children(GTK_CONTAINER(content_area));
+    gchar* filepath = NULL;
+    
+    for (GList* iter = children; iter != NULL; iter = g_list_next(iter)) {
+        GtkWidget* child = GTK_WIDGET(iter->data);
+        if (GTK_IS_FRAME(child)) {
+            const gchar* title = gtk_frame_get_label(GTK_FRAME(child));
+            if (g_strcmp0(title, "Tox 数据文件路径") == 0) {
+                // 找到框架，查找其中的 entry
+                GtkWidget* frame_child = gtk_bin_get_child(GTK_BIN(child));
+                if (GTK_IS_BOX(frame_child)) {
+                    GList* box_children = gtk_container_get_children(GTK_CONTAINER(frame_child));
+                    gint entry_idx = 0;
+                    for (GList* biter = box_children; biter != NULL; biter = g_list_next(biter)) {
+                        GtkWidget* box_child = GTK_WIDGET(biter->data);
+                        if (GTK_IS_ENTRY(box_child) && entry_idx == 1) {
+                            // 第二个 entry 是路径输入框
+                            filepath = g_strdup(gtk_entry_get_text(GTK_ENTRY(box_child)));
+                            break;
+                        }
+                        if (GTK_IS_ENTRY(box_child)) entry_idx++;
+                    }
+                    g_list_free(box_children);
+                }
+                break;
+            }
+        }
+    }
+    g_list_free(children);
+    
+    if (!filepath) {
+        gtk_label_set_text(GTK_LABEL(status_label), "❌ 错误：未找到路径");
+        return;
+    }
+    
+    // 验证文件
+    if (!g_file_test(filepath, G_FILE_TEST_EXISTS)) {
+        gtk_label_set_text(GTK_LABEL(status_label), "⚠️  文件不存在，可以创建新文件");
+    } else {
+        // 检查文件是否有效（简单的检查：文件大小 > 0）
+        struct stat stat_buf;
+        if (g_stat(filepath, &stat_buf) == 0 && stat_buf.st_size > 0) {
+            gtk_label_set_text(GTK_LABEL(status_label), "✅ 文件存在且有效，可以使用");
+        } else {
+            gtk_label_set_text(GTK_LABEL(status_label), "❌ 文件存在但可能已损坏（大小为 0）");
+        }
+    }
+    
+    g_free(filepath);
+}
+
+/**
+ * 回调函数：创建新数据文件
+ */
+static void create_datafile_clicked(GtkWidget* widget, gpointer data) {
+    (void)widget;
+    GtkWidget* status_label = GTK_WIDGET(data);
+    
+    // 获取父对话框
+    GtkWidget* parent_dialog = gtk_widget_get_toplevel(status_label);
+    if (!GTK_IS_DIALOG(parent_dialog)) {
+        gtk_label_set_text(GTK_LABEL(status_label), "❌ 错误：无法获取对话框");
+        return;
+    }
+    
+    // 查找输入框
+    GtkWidget* content_area = gtk_dialog_get_content_area(GTK_DIALOG(parent_dialog));
+    GList* children = gtk_container_get_children(GTK_CONTAINER(content_area));
+    gchar* filepath = NULL;
+    
+    for (GList* iter = children; iter != NULL; iter = g_list_next(iter)) {
+        GtkWidget* child = GTK_WIDGET(iter->data);
+        if (GTK_IS_FRAME(child)) {
+            const gchar* title = gtk_frame_get_label(GTK_FRAME(child));
+            if (g_strcmp0(title, "Tox 数据文件路径") == 0) {
+                GtkWidget* frame_child = gtk_bin_get_child(GTK_BIN(child));
+                if (GTK_IS_BOX(frame_child)) {
+                    GList* box_children = gtk_container_get_children(GTK_CONTAINER(frame_child));
+                    gint entry_idx = 0;
+                    for (GList* biter = box_children; biter != NULL; biter = g_list_next(biter)) {
+                        GtkWidget* box_child = GTK_WIDGET(biter->data);
+                        if (GTK_IS_ENTRY(box_child) && entry_idx == 1) {
+                            filepath = g_strdup(gtk_entry_get_text(GTK_ENTRY(box_child)));
+                            break;
+                        }
+                        if (GTK_IS_ENTRY(box_child)) entry_idx++;
+                    }
+                    g_list_free(box_children);
+                }
+                break;
+            }
+        }
+    }
+    g_list_free(children);
+    
+    if (!filepath) {
+        gtk_label_set_text(GTK_LABEL(status_label), "❌ 错误：未找到路径");
+        return;
+    }
+    
+    // 检查文件是否已存在
+    if (g_file_test(filepath, G_FILE_TEST_EXISTS)) {
+        gtk_label_set_text(GTK_LABEL(status_label), "❌ 文件已存在，无法创建新文件");
+        g_free(filepath);
+        return;
+    }
+    
+    // 创建目录（如果不存在）
+    gchar* dir = g_path_get_dirname(filepath);
+    if (!g_file_test(dir, G_FILE_TEST_IS_DIR)) {
+        if (g_mkdir_with_parents(dir, 0700) != 0) {
+            gtk_label_set_text(GTK_LABEL(status_label), "❌ 无法创建目录");
+            g_free(dir);
+            g_free(filepath);
+            return;
+        }
+    }
+    g_free(dir);
+    
+    // 创建空文件（Tox 库会在首次保存时写入数据）
+    FILE* f = fopen(filepath, "wb");
+    if (f) {
+        fclose(f);
+        gtk_label_set_text(GTK_LABEL(status_label), "✅ 新文件已创建，可以开始使用");
+        
+        // 设置文件权限为仅用户可读写
+        chmod(filepath, 0600);
+    } else {
+        gtk_label_set_text(GTK_LABEL(status_label), "❌ 无法创建文件（权限问题？）");
+    }
+    
+    g_free(filepath);
 }

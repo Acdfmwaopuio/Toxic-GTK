@@ -132,6 +132,7 @@ typedef struct {
     gchar* username;                    // 用户名
     gchar* status_message;              // 个性签名
     gchar* avatar_path;                 // 头像路径
+    gchar* data_file_path;              // Tox 数据文件路径
     
     // libtoxic 集成（如果可用）
 #ifdef HAVE_LIBTOXIC

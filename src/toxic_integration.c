@@ -54,13 +54,15 @@ ToxicIntegration* toxic_integration_new(GtkWidget *status_label, GtkWidget *conn
         return NULL;
     }
     
-    // 设置数据文件路径
+    // 设置数据文件路径（使用默认路径）
     ctx->config->data_path = g_build_filename(g_get_user_data_dir(), "toxic-gtk", "profile.tox", NULL);
+    printf("💾 数据文件路径：%s\n", ctx->config->data_path);
     
     // 创建实例
     ctx->tox = toxic_instance_new(ctx->config);
     if (!ctx->tox) {
         fprintf(stderr, "错误：创建 Toxic 实例失败\n");
+        g_free(ctx->config->data_path);
         toxic_config_free(ctx->config);
         free(ctx);
         return NULL;
