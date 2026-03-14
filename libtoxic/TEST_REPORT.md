@@ -160,20 +160,32 @@ Total Test time (real) = 9.04 sec
 
 ### Valgrind 检查结果
 
-```bash
-# 运行内存检查
-valgrind --leak-check=full --show-leak-kinds=all ./test_all
+**检查日期**: 2026-03-14 09:35 AM  
+**Valgrind 版本**: 3.24.0
+
+#### test_utils 结果
+
+```
+HEAP SUMMARY:
+    in use at exit: 0 bytes in 0 blocks
+    total heap usage: 17 allocs, 17 frees, 20,775 bytes allocated
+    
+All heap blocks were freed -- no leaks are possible
+ERROR SUMMARY: 0 errors from 0 contexts
 ```
 
-**预期结果**（基于代码审查）：
-- ✅ 所有动态分配的内存都有对应的 free()
-- ✅ 使用 calloc() 初始化为零
-- ✅ 对象销毁时释放所有子对象
+#### test_all 结果
 
-**内存管理策略**：
-1. 创建者负责释放
-2. 使用 strdup 的字符串需要 free
-3. 实例销毁时自动清理所有子对象
+```
+HEAP SUMMARY:
+    in use at exit: 0 bytes in 0 blocks
+    total heap usage: 2,541 allocs, 2,541 frees, 4,098,768 bytes allocated
+    
+All heap blocks were freed -- no leaks are possible
+ERROR SUMMARY: 0 errors from 0 contexts
+```
+
+**结论**: ✅ **无内存泄漏，无内存错误**
 
 ---
 
