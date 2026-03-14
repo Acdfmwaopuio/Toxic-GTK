@@ -497,8 +497,7 @@ static void create_welcome_interface(MainWindow* win) {
         "- 群组聊天\n"
         "- 音频和视频通话\n"
         "- 文件传输\n\n"
-        "要开始使用，请从左侧的好友列表中选择一个好友，\n"
-        "或使用工具栏的'好友/群组'按钮管理联系人。"
+        "从左侧的好友列表中选择一个好友/群组开始使用\n"
     );
     gtk_label_set_justify(GTK_LABEL(win->welcome_label), GTK_JUSTIFY_CENTER);
     gtk_label_set_line_wrap(GTK_LABEL(win->welcome_label), TRUE);
