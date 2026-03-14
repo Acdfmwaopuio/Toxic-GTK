@@ -17,6 +17,7 @@ static void on_home_clicked(GtkWidget* widget, gpointer data);
 static void on_settings_clicked(GtkWidget* widget, gpointer data);
 static void on_about_clicked(GtkWidget* widget, gpointer data);
 static void on_quit_clicked(GtkWidget* widget, gpointer data);
+static void on_connect_clicked(GtkWidget* widget, gpointer data);
 static void on_send_message_clicked(GtkWidget* widget, gpointer data);
 static void on_add_friend_clicked(GtkWidget* widget, gpointer data);
 static void on_add_group_clicked(GtkWidget* widget, gpointer data);
@@ -154,6 +155,15 @@ static void create_toolbar(MainWindow* win) {
     GtkWidget* about_button = GTK_WIDGET(about_item);
     g_signal_connect(about_button, "clicked", G_CALLBACK(on_about_clicked), win);
     gtk_toolbar_insert(GTK_TOOLBAR(win->toolbar), about_item, -1);
+    
+    // 连接按钮
+    GtkToolItem* connect_item = gtk_tool_button_new(
+        gtk_image_new_from_icon_name("network-wireless", GTK_ICON_SIZE_LARGE_TOOLBAR),
+        "连接"
+    );
+    win->connect_button = GTK_WIDGET(connect_item);
+    g_signal_connect(win->connect_button, "clicked", G_CALLBACK(on_connect_clicked), win);
+    gtk_toolbar_insert(GTK_TOOLBAR(win->toolbar), connect_item, -1);
     
     // 退出按钮
     GtkToolItem* quit_item = gtk_tool_button_new(
@@ -925,6 +935,7 @@ void main_window_update_friend_count(MainWindow* win, gint count) {
 static void on_window_destroy(GtkWidget* widget, gpointer data) {
     (void)widget; // 未使用参数
     MainWindow* win = (MainWindow*)data;
+    (void)win;
     printf("主窗口关闭。\n");
     
     // 注意：我们不应该在这里调用main_window_destroy(win)
@@ -1009,6 +1020,26 @@ static void on_quit_clicked(GtkWidget* widget, gpointer data) {
     MainWindow* win = (MainWindow*)data;
     printf("退出按钮点击。\n");
     gtk_widget_destroy(win->window);
+}
+
+/**
+ * 回调函数：连接按钮点击
+ */
+static void on_connect_clicked(GtkWidget* widget, gpointer data) {
+    (void)widget; // 未使用参数
+    MainWindow* win = (MainWindow*)data;
+    printf("连接按钮点击。\n");
+    
+    // 切换连接状态
+    gboolean new_status = !win->connected;
+    main_window_set_connection_status(win, new_status);
+    
+    // 更新状态栏消息
+    if (new_status) {
+        main_window_update_status(win, "已连接到网络");
+    } else {
+        main_window_update_status(win, "已断开网络连接");
+    }
 }
 
 /**
@@ -1276,22 +1307,56 @@ static void on_add_friend_clicked(GtkWidget* widget, gpointer data) {
     MainWindow* win = (MainWindow*)data;
     printf("添加好友按钮点击。\n");
     
-    // 显示添加好友对话框
-    GtkWidget* dialog = gtk_message_dialog_new(
+    // 创建自定义对话框
+    GtkWidget* dialog = gtk_dialog_new_with_buttons(
+        "添加好友",
         GTK_WINDOW(win->window),
         GTK_DIALOG_MODAL | GTK_DIALOG_DESTROY_WITH_PARENT,
-        GTK_MESSAGE_INFO,
-        GTK_BUTTONS_OK,
-        "添加好友功能\n\n"
-        "请输入好友的Tox ID或扫描二维码。\n\n"
-        "此功能正在开发中。"
+        "_确定", GTK_RESPONSE_OK,
+        "_取消", GTK_RESPONSE_CANCEL,
+        NULL
     );
     
-    gtk_window_set_title(GTK_WINDOW(dialog), "添加好友");
-    gtk_dialog_run(GTK_DIALOG(dialog));
-    gtk_widget_destroy(dialog);
+    // 设置对话框大小
+    gtk_window_set_default_size(GTK_WINDOW(dialog), 400, 150);
     
-    main_window_update_status(win, "添加好友功能正在开发中");
+    // 获取对话框内容区域
+    GtkWidget* content_area = gtk_dialog_get_content_area(GTK_DIALOG(dialog));
+    
+    // 创建标签
+    GtkWidget* label = gtk_label_new("请输入好友的Tox ID:");
+    gtk_label_set_xalign(GTK_LABEL(label), 0.0); // 左对齐
+    gtk_container_add(GTK_CONTAINER(content_area), label);
+    
+    // 创建输入框
+    GtkWidget* entry = gtk_entry_new();
+    gtk_entry_set_placeholder_text(GTK_ENTRY(entry), "例如: 5EA682EA8B31041CE37F2A3D...");
+    gtk_container_add(GTK_CONTAINER(content_area), entry);
+    
+    // 显示所有部件
+    gtk_widget_show_all(content_area);
+    
+    // 运行对话框
+    gint response = gtk_dialog_run(GTK_DIALOG(dialog));
+    
+    if (response == GTK_RESPONSE_OK) {
+        // 用户点击了确定按钮
+        const gchar* friend_id = gtk_entry_get_text(GTK_ENTRY(entry));
+        printf("用户输入的好友ID: %s\n", friend_id);
+        
+        // 在这里可以添加实际的好友添加逻辑
+        // 暂时只更新状态
+        gchar* status_msg = g_strdup_printf("尝试添加好友: %s", friend_id);
+        main_window_update_status(win, status_msg);
+        g_free(status_msg);
+    } else {
+        // 用户点击了取消按钮或关闭对话框
+        printf("添加好友操作已取消。\n");
+        main_window_update_status(win, "添加好友操作已取消");
+    }
+    
+    // 销毁对话框
+    gtk_widget_destroy(dialog);
 }
 
 /**
@@ -1302,22 +1367,97 @@ static void on_add_group_clicked(GtkWidget* widget, gpointer data) {
     MainWindow* win = (MainWindow*)data;
     printf("添加群组按钮点击。\n");
     
-    // 显示添加群组对话框
-    GtkWidget* dialog = gtk_message_dialog_new(
+    // 创建自定义对话框
+    GtkWidget* dialog = gtk_dialog_new_with_buttons(
+        "添加群组",
         GTK_WINDOW(win->window),
         GTK_DIALOG_MODAL | GTK_DIALOG_DESTROY_WITH_PARENT,
-        GTK_MESSAGE_INFO,
-        GTK_BUTTONS_OK,
-        "添加群组功能\n\n"
-        "可以创建新群组或加入现有群组。\n\n"
-        "此功能正在开发中。"
+        "_确定", GTK_RESPONSE_OK,
+        "_取消", GTK_RESPONSE_CANCEL,
+        NULL
     );
     
-    gtk_window_set_title(GTK_WINDOW(dialog), "添加群组");
-    gtk_dialog_run(GTK_DIALOG(dialog));
-    gtk_widget_destroy(dialog);
+    // 设置对话框大小
+    gtk_window_set_default_size(GTK_WINDOW(dialog), 450, 250);
     
-    main_window_update_status(win, "添加群组功能正在开发中");
+    // 获取对话框内容区域
+    GtkWidget* content_area = gtk_dialog_get_content_area(GTK_DIALOG(dialog));
+    
+    // 创建笔记本（标签页）
+    GtkWidget* notebook = gtk_notebook_new();
+    gtk_container_add(GTK_CONTAINER(content_area), notebook);
+    
+    // 第一页：加入群组
+    GtkWidget* join_page = gtk_box_new(GTK_ORIENTATION_VERTICAL, 10);
+    gtk_container_set_border_width(GTK_CONTAINER(join_page), 10);
+    
+    GtkWidget* join_label = gtk_label_new("加入现有群组");
+    gtk_label_set_xalign(GTK_LABEL(join_label), 0.0);
+    gtk_box_pack_start(GTK_BOX(join_page), join_label, FALSE, FALSE, 0);
+    
+    GtkWidget* join_id_label = gtk_label_new("请输入群组ID:");
+    gtk_label_set_xalign(GTK_LABEL(join_id_label), 0.0);
+    gtk_box_pack_start(GTK_BOX(join_page), join_id_label, FALSE, FALSE, 0);
+    
+    GtkWidget* join_entry = gtk_entry_new();
+    gtk_entry_set_placeholder_text(GTK_ENTRY(join_entry), "例如: 1234567890ABCDEF...");
+    gtk_box_pack_start(GTK_BOX(join_page), join_entry, FALSE, FALSE, 0);
+    
+    // 第二页：创建群组
+    GtkWidget* create_page = gtk_box_new(GTK_ORIENTATION_VERTICAL, 10);
+    gtk_container_set_border_width(GTK_CONTAINER(create_page), 10);
+    
+    GtkWidget* create_label = gtk_label_new("创建新群组");
+    gtk_label_set_xalign(GTK_LABEL(create_label), 0.0);
+    gtk_box_pack_start(GTK_BOX(create_page), create_label, FALSE, FALSE, 0);
+    
+    GtkWidget* create_name_label = gtk_label_new("请输入群组名称:");
+    gtk_label_set_xalign(GTK_LABEL(create_name_label), 0.0);
+    gtk_box_pack_start(GTK_BOX(create_page), create_name_label, FALSE, FALSE, 0);
+    
+    GtkWidget* create_entry = gtk_entry_new();
+    gtk_entry_set_placeholder_text(GTK_ENTRY(create_entry), "例如: 我的群组");
+    gtk_box_pack_start(GTK_BOX(create_page), create_entry, FALSE, FALSE, 0);
+    
+    // 将页面添加到笔记本
+    gtk_notebook_append_page(GTK_NOTEBOOK(notebook), join_page, gtk_label_new("加入群组"));
+    gtk_notebook_append_page(GTK_NOTEBOOK(notebook), create_page, gtk_label_new("创建群组"));
+    
+    // 显示所有部件
+    gtk_widget_show_all(content_area);
+    
+    // 运行对话框
+    gint response = gtk_dialog_run(GTK_DIALOG(dialog));
+    
+    if (response == GTK_RESPONSE_OK) {
+        // 用户点击了确定按钮
+        gint current_page = gtk_notebook_get_current_page(GTK_NOTEBOOK(notebook));
+        
+        if (current_page == 0) {
+            // 加入群组页面
+            const gchar* group_id = gtk_entry_get_text(GTK_ENTRY(join_entry));
+            printf("用户输入的群组ID: %s\n", group_id);
+            
+            gchar* status_msg = g_strdup_printf("尝试加入群组: %s", group_id);
+            main_window_update_status(win, status_msg);
+            g_free(status_msg);
+        } else {
+            // 创建群组页面
+            const gchar* group_name = gtk_entry_get_text(GTK_ENTRY(create_entry));
+            printf("用户输入的群组名称: %s\n", group_name);
+            
+            gchar* status_msg = g_strdup_printf("尝试创建群组: %s", group_name);
+            main_window_update_status(win, status_msg);
+            g_free(status_msg);
+        }
+    } else {
+        // 用户点击了取消按钮或关闭对话框
+        printf("添加群组操作已取消。\n");
+        main_window_update_status(win, "添加群组操作已取消");
+    }
+    
+    // 销毁对话框
+    gtk_widget_destroy(dialog);
 }
 
 /**

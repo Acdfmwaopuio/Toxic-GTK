@@ -38,6 +38,7 @@ typedef struct {
     GtkWidget* toolbar;
     GtkWidget* home_button;             // 返回欢迎界面按钮
     GtkWidget* settings_button;
+    GtkWidget* connect_button;          // 连接按钮
     
     // 主内容区域（水平分割）
     GtkWidget* content_paned;
