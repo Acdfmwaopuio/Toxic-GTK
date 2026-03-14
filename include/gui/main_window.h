@@ -40,7 +40,6 @@ typedef struct {
     GtkWidget* settings_button;
     GtkWidget* connect_button;          // 连接按钮
     GtkWidget* user_info_button;        // 本用户的信息按钮
-    GtkWidget* user_info_menu;          // 用户信息菜单
     
     // 主内容区域（水平分割）
     GtkWidget* content_paned;
@@ -122,6 +121,11 @@ typedef struct {
     gchar* current_chat_friend;
     gint friend_count;
     gboolean connected;
+    
+    // 用户信息
+    gchar* tox_id;                      // Tox ID
+    gchar* username;                    // 用户名
+    gchar* status_message;              // 个性签名
     
 } MainWindow;
 

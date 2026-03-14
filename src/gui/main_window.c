@@ -19,6 +19,8 @@ static void on_about_clicked(GtkWidget* widget, gpointer data);
 static void on_quit_clicked(GtkWidget* widget, gpointer data);
 static void on_connect_clicked(GtkWidget* widget, gpointer data);
 static void on_user_info_clicked(GtkWidget* widget, gpointer data);
+static void copy_to_clipboard(GtkWidget* widget, gpointer data);
+static void edit_user_info_field(GtkWidget* widget, gpointer data);
 static void on_send_message_clicked(GtkWidget* widget, gpointer data);
 static void on_add_friend_clicked(GtkWidget* widget, gpointer data);
 static void on_add_group_clicked(GtkWidget* widget, gpointer data);
@@ -48,7 +50,7 @@ static void create_message_context_menu(MainWindow* win);
 static void create_right_panel(MainWindow* win);
 static void create_status_bar(MainWindow* win);
 static void create_network_status_box(MainWindow* win);
-static void create_user_info_menu(MainWindow* win);
+static void show_user_info_dialog(MainWindow* win);
 static void create_welcome_interface(MainWindow* win);
 static void create_chat_interface(MainWindow* win);
 static void create_group_chat_interface(MainWindow* win);
@@ -75,6 +77,11 @@ MainWindow* main_window_create(void) {
     win->current_chat_friend = NULL;
     win->friend_count = 0;
     win->connected = FALSE;
+    
+    // 初始化用户信息
+    win->tox_id = g_strdup("5EA682EA8B31041CE37F2A3D0330B4D2DB3FC7D9ACE6C77687122C971A5441123BC496BE070E");
+    win->username = g_strdup("OpenClaw-Bot");
+    win->status_message = g_strdup("在线");
     
     // 创建主窗口
     win->window = gtk_window_new(GTK_WINDOW_TOPLEVEL);
@@ -167,8 +174,8 @@ static void create_toolbar(MainWindow* win) {
     g_signal_connect(win->connect_button, "clicked", G_CALLBACK(on_connect_clicked), win);
     gtk_toolbar_insert(GTK_TOOLBAR(win->toolbar), connect_item, -1);
     
-    // 本用户的信息按钮（带下拉菜单）
-    GtkToolItem* user_info_item = gtk_menu_tool_button_new(
+    // 本用户的信息按钮（显示弹窗）
+    GtkToolItem* user_info_item = gtk_tool_button_new(
         gtk_image_new_from_icon_name("avatar-default", GTK_ICON_SIZE_LARGE_TOOLBAR),
         "本用户的信息"
     );
@@ -176,12 +183,6 @@ static void create_toolbar(MainWindow* win) {
     
     // 连接按钮点击事件
     g_signal_connect(win->user_info_button, "clicked", G_CALLBACK(on_user_info_clicked), win);
-    
-    // 创建用户信息菜单
-    create_user_info_menu(win);
-    
-    // 将菜单关联到菜单工具按钮
-    gtk_menu_tool_button_set_menu(GTK_MENU_TOOL_BUTTON(user_info_item), win->user_info_menu);
     
     gtk_toolbar_insert(GTK_TOOLBAR(win->toolbar), user_info_item, -1);
     
@@ -847,42 +848,263 @@ static void create_network_status_box(MainWindow* win) {
 /**
  * 创建用户信息菜单
  */
-static void create_user_info_menu(MainWindow* win) {
-    // 创建菜单
-    win->user_info_menu = gtk_menu_new();
+/**
+ * 显示用户信息对话框
+ */
+static void show_user_info_dialog(MainWindow* win) {
+    printf("显示用户信息对话框\n");
     
-    // 头像菜单项（使用图片）
-    GtkWidget* avatar_item = gtk_image_menu_item_new_with_label("头像");
-    GtkWidget* avatar_image = gtk_image_new_from_icon_name("avatar-default", GTK_ICON_SIZE_MENU);
-    gtk_image_menu_item_set_image(GTK_IMAGE_MENU_ITEM(avatar_item), avatar_image);
-    gtk_menu_shell_append(GTK_MENU_SHELL(win->user_info_menu), avatar_item);
+    // 创建对话框
+    GtkWidget* dialog = gtk_dialog_new_with_buttons(
+        "本用户的信息",
+        GTK_WINDOW(win->window),
+        GTK_DIALOG_MODAL | GTK_DIALOG_DESTROY_WITH_PARENT,
+        "_关闭", GTK_RESPONSE_CLOSE,
+        NULL
+    );
     
-    // 分隔符
-    GtkWidget* separator1 = gtk_separator_menu_item_new();
-    gtk_menu_shell_append(GTK_MENU_SHELL(win->user_info_menu), separator1);
+    // 设置对话框大小
+    gtk_window_set_default_size(GTK_WINDOW(dialog), 500, 350);
     
-    // Tox ID菜单项
-    GtkWidget* toxid_item = gtk_menu_item_new_with_label("Tox ID: 5EA682EA8B31041CE37F2A3D...");
-    gtk_menu_shell_append(GTK_MENU_SHELL(win->user_info_menu), toxid_item);
+    // 获取对话框内容区域
+    GtkWidget* content_area = gtk_dialog_get_content_area(GTK_DIALOG(dialog));
     
-    // 用户名菜单项
-    GtkWidget* username_item = gtk_menu_item_new_with_label("用户名: OpenClaw-Bot");
-    gtk_menu_shell_append(GTK_MENU_SHELL(win->user_info_menu), username_item);
+    // 创建垂直布局容器
+    GtkWidget* vbox = gtk_box_new(GTK_ORIENTATION_VERTICAL, 10);
+    gtk_container_set_border_width(GTK_CONTAINER(vbox), 10);
+    gtk_container_add(GTK_CONTAINER(content_area), vbox);
     
-    // 个性签名菜单项
-    GtkWidget* status_item = gtk_menu_item_new_with_label("个性签名: 在线");
-    gtk_menu_shell_append(GTK_MENU_SHELL(win->user_info_menu), status_item);
+    // 创建头像区域（占位符）
+    GtkWidget* avatar_frame = gtk_frame_new("头像");
+    gtk_box_pack_start(GTK_BOX(vbox), avatar_frame, FALSE, FALSE, 0);
     
-    // 分隔符
-    GtkWidget* separator2 = gtk_separator_menu_item_new();
-    gtk_menu_shell_append(GTK_MENU_SHELL(win->user_info_menu), separator2);
+    GtkWidget* avatar_box = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 10);
+    gtk_container_set_border_width(GTK_CONTAINER(avatar_box), 10);
+    gtk_container_add(GTK_CONTAINER(avatar_frame), avatar_box);
     
-    // 编辑信息菜单项（可点击）
-    GtkWidget* edit_item = gtk_menu_item_new_with_label("编辑个人信息");
-    gtk_menu_shell_append(GTK_MENU_SHELL(win->user_info_menu), edit_item);
+    GtkWidget* avatar_image = gtk_image_new_from_icon_name("avatar-default", GTK_ICON_SIZE_DIALOG);
+    gtk_box_pack_start(GTK_BOX(avatar_box), avatar_image, FALSE, FALSE, 0);
     
-    // 显示菜单
-    gtk_widget_show_all(win->user_info_menu);
+    GtkWidget* avatar_label = gtk_label_new("（头像功能待实现）");
+    gtk_box_pack_start(GTK_BOX(avatar_box), avatar_label, FALSE, FALSE, 0);
+    
+    // 创建Tox ID区域
+    GtkWidget* toxid_frame = gtk_frame_new("Tox ID");
+    gtk_box_pack_start(GTK_BOX(vbox), toxid_frame, FALSE, FALSE, 0);
+    
+    GtkWidget* toxid_box = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 10);
+    gtk_container_set_border_width(GTK_CONTAINER(toxid_box), 10);
+    gtk_container_add(GTK_CONTAINER(toxid_frame), toxid_box);
+    
+    GtkWidget* toxid_label = gtk_label_new(win->tox_id ? win->tox_id : "未知");
+    gtk_label_set_selectable(GTK_LABEL(toxid_label), TRUE); // 允许选择文本
+    gtk_label_set_line_wrap(GTK_LABEL(toxid_label), TRUE);  // 允许换行
+    gtk_box_pack_start(GTK_BOX(toxid_box), toxid_label, TRUE, TRUE, 0);
+    
+    // 复制Tox ID按钮
+    GtkWidget* copy_toxid_button = gtk_button_new_with_label("复制");
+    gtk_box_pack_start(GTK_BOX(toxid_box), copy_toxid_button, FALSE, FALSE, 0);
+    
+    // 创建用户名区域
+    GtkWidget* username_frame = gtk_frame_new("用户名");
+    gtk_box_pack_start(GTK_BOX(vbox), username_frame, FALSE, FALSE, 0);
+    
+    GtkWidget* username_box = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 10);
+    gtk_container_set_border_width(GTK_CONTAINER(username_box), 10);
+    gtk_container_add(GTK_CONTAINER(username_frame), username_box);
+    
+    GtkWidget* username_label = gtk_label_new(win->username ? win->username : "未知");
+    gtk_label_set_selectable(GTK_LABEL(username_label), TRUE);
+    gtk_box_pack_start(GTK_BOX(username_box), username_label, TRUE, TRUE, 0);
+    
+    // 修改用户名按钮
+    GtkWidget* edit_username_button = gtk_button_new_with_label("修改");
+    gtk_box_pack_start(GTK_BOX(username_box), edit_username_button, FALSE, FALSE, 0);
+    
+    // 复制用户名按钮
+    GtkWidget* copy_username_button = gtk_button_new_with_label("复制");
+    gtk_box_pack_start(GTK_BOX(username_box), copy_username_button, FALSE, FALSE, 0);
+    
+    // 创建个性签名区域
+    GtkWidget* status_frame = gtk_frame_new("个性签名");
+    gtk_box_pack_start(GTK_BOX(vbox), status_frame, FALSE, FALSE, 0);
+    
+    GtkWidget* status_box = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 10);
+    gtk_container_set_border_width(GTK_CONTAINER(status_box), 10);
+    gtk_container_add(GTK_CONTAINER(status_frame), status_box);
+    
+    GtkWidget* status_label = gtk_label_new(win->status_message ? win->status_message : "未知");
+    gtk_label_set_selectable(GTK_LABEL(status_label), TRUE);
+    gtk_box_pack_start(GTK_BOX(status_box), status_label, TRUE, TRUE, 0);
+    
+    // 修改个性签名按钮
+    GtkWidget* edit_status_button = gtk_button_new_with_label("修改");
+    gtk_box_pack_start(GTK_BOX(status_box), edit_status_button, FALSE, FALSE, 0);
+    
+    // 复制个性签名按钮
+    GtkWidget* copy_status_button = gtk_button_new_with_label("复制");
+    gtk_box_pack_start(GTK_BOX(status_box), copy_status_button, FALSE, FALSE, 0);
+    
+    // 显示所有部件
+    gtk_widget_show_all(content_area);
+    
+    // 连接按钮信号
+    // 复制Tox ID按钮
+    g_signal_connect(copy_toxid_button, "clicked", G_CALLBACK(copy_to_clipboard), 
+                     win->tox_id ? win->tox_id : "");
+    
+    // 修改用户名按钮
+    g_signal_connect_data(edit_username_button, "clicked", G_CALLBACK(edit_user_info_field), 
+                         win, 0, 0);
+    g_object_set_data(G_OBJECT(edit_username_button), "field", "username");
+    
+    // 复制用户名按钮
+    g_signal_connect(copy_username_button, "clicked", G_CALLBACK(copy_to_clipboard), 
+                     win->username ? win->username : "");
+    
+    // 修改个性签名按钮
+    g_signal_connect_data(edit_status_button, "clicked", G_CALLBACK(edit_user_info_field), 
+                         win, 0, 0);
+    g_object_set_data(G_OBJECT(edit_status_button), "field", "status_message");
+    
+    // 复制个性签名按钮
+    g_signal_connect(copy_status_button, "clicked", G_CALLBACK(copy_to_clipboard), 
+                     win->status_message ? win->status_message : "");
+    
+    // 运行对话框
+    gtk_dialog_run(GTK_DIALOG(dialog));
+    
+    // 销毁对话框
+    gtk_widget_destroy(dialog);
+    
+    printf("用户信息对话框关闭\n");
+}
+
+/**
+ * 复制文本到剪贴板
+ */
+static void copy_to_clipboard(GtkWidget* widget, gpointer data) {
+    (void)widget; // 未使用参数
+    const gchar* text = (const gchar*)data;
+    
+    if (!text || g_strcmp0(text, "") == 0) {
+        printf("复制到剪贴板：文本为空\n");
+        return;
+    }
+    
+    printf("复制到剪贴板：%s\n", text);
+    
+    // 获取默认剪贴板
+    GtkClipboard* clipboard = gtk_clipboard_get(GDK_SELECTION_CLIPBOARD);
+    
+    // 设置剪贴板文本
+    gtk_clipboard_set_text(clipboard, text, -1);
+    
+    // 注意：这里无法直接更新状态栏，因为缺少MainWindow指针
+    // 可以在调用时传递额外数据，但为了简单起见，只记录日志
+}
+
+/**
+ * 编辑用户信息字段
+ */
+static void edit_user_info_field(GtkWidget* widget, gpointer data) {
+    MainWindow* win = (MainWindow*)data;
+    const gchar* field = g_object_get_data(G_OBJECT(widget), "field");
+    
+    if (!field) {
+        printf("错误：未指定要编辑的字段\n");
+        return;
+    }
+    
+    printf("编辑用户信息字段：%s\n", field);
+    
+    // 获取当前值
+    const gchar* current_value = NULL;
+    gchar* field_label = NULL;
+    
+    if (g_strcmp0(field, "username") == 0) {
+        current_value = win->username;
+        field_label = "用户名";
+    } else if (g_strcmp0(field, "status_message") == 0) {
+        current_value = win->status_message;
+        field_label = "个性签名";
+    } else {
+        printf("错误：未知字段 %s\n", field);
+        return;
+    }
+    
+    // 创建编辑对话框
+    GtkWidget* dialog = gtk_dialog_new_with_buttons(
+        field_label,
+        GTK_WINDOW(win->window),
+        GTK_DIALOG_MODAL | GTK_DIALOG_DESTROY_WITH_PARENT,
+        "_保存", GTK_RESPONSE_OK,
+        "_取消", GTK_RESPONSE_CANCEL,
+        NULL
+    );
+    
+    // 设置对话框大小
+    gtk_window_set_default_size(GTK_WINDOW(dialog), 400, 150);
+    
+    // 获取对话框内容区域
+    GtkWidget* content_area = gtk_dialog_get_content_area(GTK_DIALOG(dialog));
+    
+    // 创建标签
+    gchar* label_text = g_strdup_printf("请输入新的%s：", field_label);
+    GtkWidget* label = gtk_label_new(label_text);
+    gtk_label_set_xalign(GTK_LABEL(label), 0.0); // 左对齐
+    gtk_container_add(GTK_CONTAINER(content_area), label);
+    g_free(label_text);
+    
+    // 创建输入框
+    GtkWidget* entry = gtk_entry_new();
+    if (current_value) {
+        gtk_entry_set_text(GTK_ENTRY(entry), current_value);
+    }
+    gtk_container_add(GTK_CONTAINER(content_area), entry);
+    
+    // 显示所有部件
+    gtk_widget_show_all(content_area);
+    
+    // 运行对话框
+    gint response = gtk_dialog_run(GTK_DIALOG(dialog));
+    
+    if (response == GTK_RESPONSE_OK) {
+        // 用户点击了保存按钮
+        const gchar* new_value = gtk_entry_get_text(GTK_ENTRY(entry));
+        
+        if (new_value && g_strcmp0(new_value, "") != 0) {
+            printf("新的%s值：%s\n", field_label, new_value);
+            
+            // 更新内存中的值
+            if (g_strcmp0(field, "username") == 0) {
+                if (win->username) {
+                    g_free(win->username);
+                }
+                win->username = g_strdup(new_value);
+                
+                // 更新状态栏
+                main_window_update_status(win, "用户名已更新");
+            } else if (g_strcmp0(field, "status_message") == 0) {
+                if (win->status_message) {
+                    g_free(win->status_message);
+                }
+                win->status_message = g_strdup(new_value);
+                
+                // 更新状态栏
+                main_window_update_status(win, "个性签名已更新");
+            }
+        } else {
+            printf("新值不能为空\n");
+            main_window_update_status(win, "新值不能为空");
+        }
+    } else {
+        // 用户点击了取消按钮或关闭对话框
+        printf("编辑%s操作已取消。\n", field_label);
+    }
+    
+    // 销毁对话框
+    gtk_widget_destroy(dialog);
 }
 
 /**
@@ -898,6 +1120,20 @@ void main_window_destroy(MainWindow* win) {
         if (win->current_chat_friend) {
             g_free(win->current_chat_friend);
             win->current_chat_friend = NULL;
+        }
+        
+        // 释放用户信息
+        if (win->tox_id) {
+            g_free(win->tox_id);
+            win->tox_id = NULL;
+        }
+        if (win->username) {
+            g_free(win->username);
+            win->username = NULL;
+        }
+        if (win->status_message) {
+            g_free(win->status_message);
+            win->status_message = NULL;
         }
         
         // 注意：我们不需要手动销毁GTK容器，GTK会自动处理
@@ -1117,11 +1353,8 @@ static void on_user_info_clicked(GtkWidget* widget, gpointer data) {
     MainWindow* win = (MainWindow*)data;
     printf("用户信息按钮点击。\n");
     
-    // 更新状态栏
-    main_window_update_status(win, "显示用户信息菜单");
-    
-    // 注意：菜单会自动显示，因为这是GtkMenuToolButton
-    // 这个回调是按钮部分被点击时触发，箭头部分点击会显示菜单
+    // 显示用户信息对话框
+    show_user_info_dialog(win);
 }
 
 /**
