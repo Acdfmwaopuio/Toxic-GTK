@@ -26,7 +26,7 @@ int main(int argc, char** argv) {
     
     printf("Toxic-GTK 启动...\n");
     printf("版本: 0.1.0 (开发版)\n");
-    printf("基于 libtoxcore 和 GTK 3\n\n");
+    printf("基于 Toxic 和 GTK 3\n\n");
     
     // 解析命令行参数
     // TODO: 添加命令行参数解析
