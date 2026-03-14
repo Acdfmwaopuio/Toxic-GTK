@@ -173,12 +173,13 @@ void toxic_integration_disconnect(ToxicIntegration *ctx) {
  * 获取连接状态
  */
 gboolean toxic_integration_is_connected(ToxicIntegration *ctx) {
-    if (!ctx || !ctx->tox) {
+    if (!ctx) {
         return FALSE;
     }
     
-    ToxicConnectionStatus status = toxic_instance_get_connection(ctx->tox);
-    return (status == TOXIC_CONN_UDP || status == TOXIC_CONN_TCP);
+    // 使用 running 标志判断，而不是底层 Tox 状态
+    // 因为断开后 Tox 状态可能不会立即更新
+    return ctx->running && ctx->connected;
 }
 
 /**
