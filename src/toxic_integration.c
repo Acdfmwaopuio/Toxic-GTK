@@ -107,9 +107,26 @@ int toxic_integration_connect(ToxicIntegration *ctx) {
         return -1;
     }
     
+    // 检查是否已经在运行
     if (ctx->running) {
-        printf("⚠️  已经在运行中\n");
-        return 0;
+        printf("⚠️  已经在运行中，先同步状态...\n");
+        
+        // 检查底层实例状态
+        ToxicInstance *instance = ctx->tox;
+        toxic_instance_lock(instance);
+        bool instance_running = instance->running;
+        toxic_instance_unlock(instance);
+        
+        if (!instance_running) {
+            // 底层已停止，但上层标志未清除 - 修复状态不一致
+            printf("🔧 检测到状态不一致，修复中...\n");
+            ctx->running = FALSE;
+            ctx->connected = FALSE;
+        } else {
+            // 真的在运行
+            printf("ℹ️  Tox 实例已在运行\n");
+            return 0;
+        }
     }
     
     printf("🚀 开始连接 Tox 网络...\n");
@@ -130,12 +147,14 @@ int toxic_integration_connect(ToxicIntegration *ctx) {
         if (status == TOXIC_CONN_UDP || status == TOXIC_CONN_TCP) {
             printf("✅ 连接成功！状态：%s\n", 
                    status == TOXIC_CONN_UDP ? "UDP" : "TCP");
+            ctx->connected = TRUE;
             return 0;
         }
         g_usleep(100000);  // 100ms
     }
     
     printf("⚠️  连接超时（20 秒），但后台仍在尝试连接\n");
+    ctx->connected = FALSE;  // 标记为未完全连接
     return 0;
 }
 
@@ -149,18 +168,30 @@ void toxic_integration_disconnect(ToxicIntegration *ctx) {
     
     if (!ctx->running) {
         printf("⚠️  实例未运行\n");
+        ctx->connected = FALSE;  // 同步状态
         return;
     }
     
     printf("🔌 断开连接...\n");
     
-    // 只停止实例，不销毁
-    // 实例会保持 Tox 数据（好友列表等）
-    toxic_instance_stop(ctx->tox);
-    toxic_instance_join(ctx->tox);
-    
+    // 先清除标志，防止重复操作
     ctx->running = FALSE;
     ctx->connected = FALSE;
+    
+    // 停止实例
+    toxic_instance_stop(ctx->tox);
+    
+    // 等待线程结束（非阻塞检查）
+    toxic_instance_join(ctx->tox);
+    
+    // 确保底层状态也清除
+    ToxicInstance *instance = ctx->tox;
+    if (instance) {
+        toxic_instance_lock(instance);
+        instance->running = false;
+        instance->stopped = true;
+        toxic_instance_unlock(instance);
+    }
     
     // 更新 UI
     if (ctx->status_label) {
