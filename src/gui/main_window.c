@@ -21,6 +21,8 @@ static void on_connect_clicked(GtkWidget* widget, gpointer data);
 static void on_user_info_clicked(GtkWidget* widget, gpointer data);
 static void copy_to_clipboard(GtkWidget* widget, gpointer data);
 static void edit_user_info_field(GtkWidget* widget, gpointer data);
+static void upload_avatar_clicked(GtkWidget* widget, gpointer data);
+static void download_avatar_clicked(GtkWidget* widget, gpointer data);
 static void on_send_message_clicked(GtkWidget* widget, gpointer data);
 static void on_add_friend_clicked(GtkWidget* widget, gpointer data);
 static void on_add_group_clicked(GtkWidget* widget, gpointer data);
@@ -82,6 +84,7 @@ MainWindow* main_window_create(void) {
     win->tox_id = g_strdup("5EA682EA8B31041CE37F2A3D0330B4D2DB3FC7D9ACE6C77687122C971A5441123BC496BE070E");
     win->username = g_strdup("OpenClaw-Bot");
     win->status_message = g_strdup("在线");
+    win->avatar_path = NULL;
     
     // 创建主窗口
     win->window = gtk_window_new(GTK_WINDOW_TOPLEVEL);
@@ -874,19 +877,35 @@ static void show_user_info_dialog(MainWindow* win) {
     gtk_container_set_border_width(GTK_CONTAINER(vbox), 10);
     gtk_container_add(GTK_CONTAINER(content_area), vbox);
     
-    // 创建头像区域（占位符）
+    // 创建头像区域
     GtkWidget* avatar_frame = gtk_frame_new("头像");
     gtk_box_pack_start(GTK_BOX(vbox), avatar_frame, FALSE, FALSE, 0);
     
-    GtkWidget* avatar_box = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 10);
-    gtk_container_set_border_width(GTK_CONTAINER(avatar_box), 10);
-    gtk_container_add(GTK_CONTAINER(avatar_frame), avatar_box);
+    GtkWidget* avatar_main_box = gtk_box_new(GTK_ORIENTATION_VERTICAL, 10);
+    gtk_container_set_border_width(GTK_CONTAINER(avatar_main_box), 10);
+    gtk_container_add(GTK_CONTAINER(avatar_frame), avatar_main_box);
+    
+    GtkWidget* avatar_image_box = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 10);
+    gtk_box_pack_start(GTK_BOX(avatar_main_box), avatar_image_box, FALSE, FALSE, 0);
     
     GtkWidget* avatar_image = gtk_image_new_from_icon_name("avatar-default", GTK_ICON_SIZE_DIALOG);
-    gtk_box_pack_start(GTK_BOX(avatar_box), avatar_image, FALSE, FALSE, 0);
+    gtk_box_pack_start(GTK_BOX(avatar_image_box), avatar_image, FALSE, FALSE, 0);
     
-    GtkWidget* avatar_label = gtk_label_new("（头像功能待实现）");
-    gtk_box_pack_start(GTK_BOX(avatar_box), avatar_label, FALSE, FALSE, 0);
+    GtkWidget* avatar_path_label = gtk_label_new("当前头像：未设置");
+    gtk_label_set_xalign(GTK_LABEL(avatar_path_label), 0.0);
+    gtk_box_pack_start(GTK_BOX(avatar_image_box), avatar_path_label, TRUE, TRUE, 0);
+    
+    GtkWidget* avatar_button_box = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 10);
+    gtk_box_pack_start(GTK_BOX(avatar_main_box), avatar_button_box, FALSE, FALSE, 0);
+    
+    GtkWidget* upload_btn = gtk_button_new_with_label("上传头像");
+    gtk_box_pack_start(GTK_BOX(avatar_button_box), upload_btn, FALSE, FALSE, 0);
+    
+    GtkWidget* download_btn = gtk_button_new_with_label("下载头像");
+    gtk_box_pack_start(GTK_BOX(avatar_button_box), download_btn, FALSE, FALSE, 0);
+    
+    g_signal_connect(upload_btn, "clicked", G_CALLBACK(upload_avatar_clicked), win);
+    g_signal_connect(download_btn, "clicked", G_CALLBACK(download_avatar_clicked), win);
     
     // 创建Tox ID区域
     GtkWidget* toxid_frame = gtk_frame_new("Tox ID");
@@ -1107,6 +1126,55 @@ static void edit_user_info_field(GtkWidget* widget, gpointer data) {
     gtk_widget_destroy(dialog);
 }
 
+static void upload_avatar_clicked(GtkWidget* widget, gpointer data) {
+    (void)widget;
+    MainWindow* win = (MainWindow*)data;
+    GtkWidget* dialog = gtk_file_chooser_dialog_new("选择头像图片", GTK_WINDOW(win->window),
+        GTK_FILE_CHOOSER_ACTION_OPEN, "_取消", GTK_RESPONSE_CANCEL, "_打开", GTK_RESPONSE_ACCEPT, NULL);
+    gint response = gtk_dialog_run(GTK_DIALOG(dialog));
+    if (response == GTK_RESPONSE_ACCEPT) {
+        gchar* filename = gtk_file_chooser_get_filename(GTK_FILE_CHOOSER(dialog));
+        if (filename) {
+            if (win->avatar_path) g_free(win->avatar_path);
+            win->avatar_path = g_strdup(filename);
+            main_window_update_status(win, "头像已更新");
+            g_free(filename);
+        }
+    }
+    gtk_widget_destroy(dialog);
+}
+
+static void download_avatar_clicked(GtkWidget* widget, gpointer data) {
+    (void)widget;
+    MainWindow* win = (MainWindow*)data;
+    if (!win->avatar_path) {
+        main_window_update_status(win, "未设置头像");
+        return;
+    }
+    GtkWidget* dialog = gtk_file_chooser_dialog_new("保存头像", GTK_WINDOW(win->window),
+        GTK_FILE_CHOOSER_ACTION_SAVE, "_取消", GTK_RESPONSE_CANCEL, "_保存", GTK_RESPONSE_ACCEPT, NULL);
+    gtk_file_chooser_set_current_name(GTK_FILE_CHOOSER(dialog), "avatar.png");
+    gint response = gtk_dialog_run(GTK_DIALOG(dialog));
+    if (response == GTK_RESPONSE_ACCEPT) {
+        gchar* save_path = gtk_file_chooser_get_filename(GTK_FILE_CHOOSER(dialog));
+        if (save_path) {
+            FILE* src = fopen(win->avatar_path, "rb");
+            if (src) {
+                FILE* dst = fopen(save_path, "wb");
+                if (dst) {
+                    char buf[4096]; size_t n;
+                    while ((n = fread(buf, 1, sizeof(buf), src)) > 0) fwrite(buf, 1, n, dst);
+                    fclose(dst);
+                    main_window_update_status(win, "头像已保存");
+                }
+                fclose(src);
+            }
+            g_free(save_path);
+        }
+    }
+    gtk_widget_destroy(dialog);
+}
+
 /**
  * 销毁主窗口
  */
@@ -1134,6 +1202,10 @@ void main_window_destroy(MainWindow* win) {
         if (win->status_message) {
             g_free(win->status_message);
             win->status_message = NULL;
+        }
+        if (win->avatar_path) {
+            g_free(win->avatar_path);
+            win->avatar_path = NULL;
         }
         
         // 注意：我们不需要手动销毁GTK容器，GTK会自动处理

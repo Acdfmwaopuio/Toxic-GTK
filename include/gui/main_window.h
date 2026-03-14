@@ -126,6 +126,7 @@ typedef struct {
     gchar* tox_id;                      // Tox ID
     gchar* username;                    // 用户名
     gchar* status_message;              // 个性签名
+    gchar* avatar_path;                 // 头像路径
     
 } MainWindow;
 
