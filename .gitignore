@@ -1,14 +1,61 @@
+# 构建目录
 build/
 build-demo/
 build-main/
+build-*/
+
+# 编译输出
 *.o
 *.so
 *.a
+*.la
+*.lo
+
+# Python缓存
 *.pyc
 __pycache__/
+
+# 编辑器文件
 .DS_Store
 .vscode/
 .idea/
 *.swp
 *.swo
+*.swn
+
+# 临时文件
 request/
+*.tmp
+*.temp
+*.log
+
+# 系统文件
+Thumbs.db
+desktop.ini
+
+# 文档生成
+docs/_build/
+docs/_static/
+docs/_templates/
+
+# 测试输出
+test-output/
+coverage/
+*.gcda
+*.gcno
+
+# 包管理
+*.deb
+*.rpm
+*.tar.gz
+*.zip
+
+# 本地配置
+local.config
+.env
+.secrets
+
+# 备份文件
+*.bak
+*.backup
+*~
