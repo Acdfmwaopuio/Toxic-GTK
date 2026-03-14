@@ -123,9 +123,9 @@ int toxic_integration_connect(ToxicIntegration *ctx) {
     
     ctx->running = TRUE;
     
-    // 等待连接（最多 5 秒）
+    // 等待连接（最多 20 秒）
     printf("⏳ 等待连接...\n");
-    for (int i = 0; i < 50; i++) {
+    for (int i = 0; i < 200; i++) {
         ToxicConnectionStatus status = toxic_instance_get_connection(ctx->tox);
         if (status == TOXIC_CONN_UDP || status == TOXIC_CONN_TCP) {
             printf("✅ 连接成功！状态：%s\n", 
@@ -135,7 +135,7 @@ int toxic_integration_connect(ToxicIntegration *ctx) {
         g_usleep(100000);  // 100ms
     }
     
-    printf("⚠️  连接超时，但后台仍在尝试连接\n");
+    printf("⚠️  连接超时（20 秒），但后台仍在尝试连接\n");
     return 0;
 }
 
