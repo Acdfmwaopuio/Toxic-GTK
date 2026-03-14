@@ -75,6 +75,10 @@ typedef struct {
     
     GtkWidget* status_bar;
     
+    // 网络状态显示框
+    GtkWidget* network_status_box;
+    GtkWidget* network_status_label;
+    
     // 状态信息
     UIState current_ui_state;           // 当前界面状态
     gchar* current_status;

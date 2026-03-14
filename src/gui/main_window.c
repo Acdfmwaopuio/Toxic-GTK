@@ -7,6 +7,7 @@
 #include "gui/main_window.h"
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 
 // 回调函数声明
 static void on_window_destroy(GtkWidget* widget, gpointer data);
@@ -27,6 +28,7 @@ static void create_toolbar(MainWindow* win);
 static void create_left_panel(MainWindow* win);
 static void create_right_panel(MainWindow* win);
 static void create_status_bar(MainWindow* win);
+static void create_network_status_box(MainWindow* win);
 static void create_welcome_interface(MainWindow* win);
 static void create_chat_interface(MainWindow* win);
 static void switch_to_welcome_interface(MainWindow* win);
@@ -41,6 +43,9 @@ MainWindow* main_window_create(void) {
         fprintf(stderr, "错误: 内存分配失败\n");
         return NULL;
     }
+    
+    // 初始化所有指针为NULL
+    memset(win, 0, sizeof(MainWindow));
     
     // 初始化默认值
     win->current_ui_state = UI_STATE_WELCOME;  // 初始为欢迎界面
@@ -89,6 +94,9 @@ MainWindow* main_window_create(void) {
     
     // 创建状态栏
     create_status_bar(win);
+    
+    // 创建网络状态显示框（在状态栏下面）
+    create_network_status_box(win);
     
     return win;
 }
@@ -389,17 +397,25 @@ static void create_chat_interface(MainWindow* win) {
 static void switch_to_welcome_interface(MainWindow* win) {
     win->current_ui_state = UI_STATE_WELCOME;
     
+    if (!win->right_panel || !win->welcome_container) {
+        return;
+    }
+    
     // 移除当前显示的内容
     GList* children = gtk_container_get_children(GTK_CONTAINER(win->right_panel));
-    for (GList* iter = children; iter != NULL; iter = iter->next) {
-        gtk_container_remove(GTK_CONTAINER(win->right_panel), GTK_WIDGET(iter->data));
+    if (children) {
+        for (GList* iter = children; iter != NULL; iter = iter->next) {
+            if (iter->data) {
+                gtk_container_remove(GTK_CONTAINER(win->right_panel), GTK_WIDGET(iter->data));
+            }
+        }
+        g_list_free(children);
     }
-    g_list_free(children);
     
     // 添加欢迎界面
     gtk_box_pack_start(GTK_BOX(win->right_panel), win->welcome_container, TRUE, TRUE, 0);
     
-    // 显示欢迎界面，隐藏聊天界面
+    // 显示欢迎界面
     gtk_widget_show_all(win->welcome_container);
     
     // 更新状态
@@ -418,17 +434,27 @@ static void switch_to_chat_interface(MainWindow* win, const gchar* friend_name) 
     }
     win->current_chat_friend = g_strdup(friend_name);
     
-    // 更新聊天好友标签
-    gchar* label_text = g_strdup_printf("与 %s 的聊天", friend_name);
-    gtk_label_set_text(GTK_LABEL(win->chat_friend_label), label_text);
-    g_free(label_text);
+    if (win->chat_friend_label) {
+        // 更新聊天好友标签
+        gchar* label_text = g_strdup_printf("与 %s 的聊天", friend_name);
+        gtk_label_set_text(GTK_LABEL(win->chat_friend_label), label_text);
+        g_free(label_text);
+    }
+    
+    if (!win->right_panel || !win->chat_container) {
+        return;
+    }
     
     // 移除当前显示的内容
     GList* children = gtk_container_get_children(GTK_CONTAINER(win->right_panel));
-    for (GList* iter = children; iter != NULL; iter = iter->next) {
-        gtk_container_remove(GTK_CONTAINER(win->right_panel), GTK_WIDGET(iter->data));
+    if (children) {
+        for (GList* iter = children; iter != NULL; iter = iter->next) {
+            if (iter->data) {
+                gtk_container_remove(GTK_CONTAINER(win->right_panel), GTK_WIDGET(iter->data));
+            }
+        }
+        g_list_free(children);
     }
-    g_list_free(children);
     
     // 添加聊天界面
     gtk_box_pack_start(GTK_BOX(win->right_panel), win->chat_container, TRUE, TRUE, 0);
@@ -451,6 +477,39 @@ static void create_status_bar(MainWindow* win) {
     
     // 设置初始状态
     main_window_update_status(win, win->current_status);
+}
+
+/**
+ * 创建网络状态显示框
+ */
+static void create_network_status_box(MainWindow* win) {
+    // 创建水平布局容器
+    win->network_status_box = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 5);
+    gtk_container_set_border_width(GTK_CONTAINER(win->network_status_box), 5);
+    
+    // 设置背景颜色（浅灰色）
+    GdkRGBA bg_color;
+    gdk_rgba_parse(&bg_color, "#f0f0f0");
+    gtk_widget_override_background_color(win->network_status_box, GTK_STATE_FLAG_NORMAL, &bg_color);
+    
+    // 网络状态标签
+    GtkWidget* network_label = gtk_label_new("网络状态:");
+    gtk_label_set_xalign(GTK_LABEL(network_label), 0.0);
+    gtk_box_pack_start(GTK_BOX(win->network_status_box), network_label, FALSE, FALSE, 0);
+    
+    // 网络状态值标签
+    win->network_status_label = gtk_label_new("断开");
+    gtk_label_set_xalign(GTK_LABEL(win->network_status_label), 0.0);
+    
+    // 设置断开状态的颜色（红色）
+    GdkRGBA red_color;
+    gdk_rgba_parse(&red_color, "#ff0000");
+    gtk_widget_override_color(win->network_status_label, GTK_STATE_FLAG_NORMAL, &red_color);
+    
+    gtk_box_pack_start(GTK_BOX(win->network_status_box), win->network_status_label, FALSE, FALSE, 0);
+    
+    // 添加到主布局（在状态栏下面）
+    gtk_box_pack_start(GTK_BOX(win->main_box), win->network_status_box, FALSE, FALSE, 0);
 }
 
 /**
@@ -501,6 +560,25 @@ void main_window_set_connection_status(MainWindow* win, gboolean connected) {
     win->connected = connected;
     const gchar* status = connected ? "已连接到Tox网络" : "未连接到Tox网络";
     main_window_update_status(win, status);
+    
+    // 更新网络状态显示框
+    if (win->network_status_label) {
+        if (connected) {
+            gtk_label_set_text(GTK_LABEL(win->network_status_label), "连接");
+            
+            // 设置连接状态的颜色（绿色）
+            GdkRGBA green_color;
+            gdk_rgba_parse(&green_color, "#00aa00");
+            gtk_widget_override_color(win->network_status_label, GTK_STATE_FLAG_NORMAL, &green_color);
+        } else {
+            gtk_label_set_text(GTK_LABEL(win->network_status_label), "断开");
+            
+            // 设置断开状态的颜色（红色）
+            GdkRGBA red_color;
+            gdk_rgba_parse(&red_color, "#ff0000");
+            gtk_widget_override_color(win->network_status_label, GTK_STATE_FLAG_NORMAL, &red_color);
+        }
+    }
 }
 
 /**
