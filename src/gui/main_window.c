@@ -524,6 +524,71 @@ static void create_chat_interface(MainWindow* win) {
 }
 
 /**
+ * 创建群聊界面
+ */
+static void create_group_chat_interface(MainWindow* win) {
+    win->group_chat_container = gtk_box_new(GTK_ORIENTATION_VERTICAL, 5);
+    
+    // 群聊标题容器
+    GtkWidget* group_chat_title_container = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 5);
+    gtk_box_pack_start(GTK_BOX(win->group_chat_container), group_chat_title_container, FALSE, FALSE, 0);
+    
+    // 当前群聊标签
+    win->group_chat_label = gtk_label_new("群聊: 未选择群组");
+    gtk_label_set_xalign(GTK_LABEL(win->group_chat_label), 0.0); // 左对齐
+    PangoAttrList* attrs = pango_attr_list_new();
+    pango_attr_list_insert(attrs, pango_attr_weight_new(PANGO_WEIGHT_BOLD));
+    gtk_label_set_attributes(GTK_LABEL(win->group_chat_label), attrs);
+    gtk_box_pack_start(GTK_BOX(group_chat_title_container), win->group_chat_label, TRUE, TRUE, 0);
+    
+    // 分隔线
+    GtkWidget* separator = gtk_separator_new(GTK_ORIENTATION_HORIZONTAL);
+    gtk_box_pack_start(GTK_BOX(win->group_chat_container), separator, FALSE, FALSE, 5);
+    
+    // 群聊历史标签
+    GtkWidget* group_chat_history_label = gtk_label_new("群聊历史");
+    gtk_label_set_xalign(GTK_LABEL(group_chat_history_label), 0.0); // 左对齐
+    gtk_box_pack_start(GTK_BOX(win->group_chat_container), group_chat_history_label, FALSE, FALSE, 0);
+    
+    // 群聊历史滚动窗口
+    win->group_chat_history_scroll = gtk_scrolled_window_new(NULL, NULL);
+    gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(win->group_chat_history_scroll),
+                                  GTK_POLICY_AUTOMATIC, GTK_POLICY_AUTOMATIC);
+    gtk_scrolled_window_set_min_content_height(GTK_SCROLLED_WINDOW(win->group_chat_history_scroll), 300);
+    gtk_box_pack_start(GTK_BOX(win->group_chat_container), win->group_chat_history_scroll, TRUE, TRUE, 0);
+    
+    // 群聊历史文本视图
+    win->group_chat_history_view = gtk_text_view_new();
+    gtk_text_view_set_editable(GTK_TEXT_VIEW(win->group_chat_history_view), FALSE); // 只读
+    gtk_text_view_set_cursor_visible(GTK_TEXT_VIEW(win->group_chat_history_view), FALSE);
+    gtk_text_view_set_wrap_mode(GTK_TEXT_VIEW(win->group_chat_history_view), GTK_WRAP_WORD_CHAR);
+    gtk_container_add(GTK_CONTAINER(win->group_chat_history_scroll), win->group_chat_history_view);
+    
+    // 初始群聊历史为空
+    GtkTextBuffer* buffer = gtk_text_view_get_buffer(GTK_TEXT_VIEW(win->group_chat_history_view));
+    gtk_text_buffer_set_text(buffer, "选择群组后，群聊历史将显示在这里。\n", -1);
+    
+    // 输入区域容器（水平布局）
+    win->group_chat_input_container = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 5);
+    gtk_box_pack_start(GTK_BOX(win->group_chat_container), win->group_chat_input_container, FALSE, FALSE, 0);
+    
+    // 消息输入框
+    win->group_chat_input_entry = gtk_entry_new();
+    gtk_entry_set_placeholder_text(GTK_ENTRY(win->group_chat_input_entry), "输入群聊消息...");
+    gtk_box_pack_start(GTK_BOX(win->group_chat_input_container), win->group_chat_input_entry, TRUE, TRUE, 0);
+    
+    // 发送按钮
+    win->group_chat_send_button = gtk_button_new_with_label("发送");
+    gtk_box_pack_start(GTK_BOX(win->group_chat_input_container), win->group_chat_send_button, FALSE, FALSE, 0);
+    
+    // 连接发送按钮的回调函数（暂时使用相同的回调函数）
+    g_signal_connect(win->group_chat_send_button, "clicked", G_CALLBACK(on_send_message_clicked), win);
+    
+    // 连接输入框的回车键事件
+    g_signal_connect(win->group_chat_input_entry, "activate", G_CALLBACK(on_send_message_clicked), win);
+}
+
+/**
  * 切换到欢迎界面
  */
 static void switch_to_welcome_interface(MainWindow* win) {
@@ -545,9 +610,15 @@ static void switch_to_welcome_interface(MainWindow* win) {
         return;
     }
     
-    // 显示欢迎界面，隐藏聊天界面
+    if (!win->group_chat_container) {
+        printf("ERROR: switch_to_welcome_interface: group_chat_container为NULL\n");
+        return;
+    }
+    
+    // 显示欢迎界面，隐藏其他界面
     gtk_widget_show(win->welcome_container);
     gtk_widget_hide(win->chat_container);
+    gtk_widget_hide(win->group_chat_container);
     
     // 更新状态
     main_window_update_status(win, "欢迎界面");
@@ -584,9 +655,15 @@ static void switch_to_chat_interface(MainWindow* win, const gchar* friend_name) 
         return;
     }
     
-    // 显示聊天界面，隐藏欢迎界面
+    if (!win->group_chat_container) {
+        printf("ERROR: switch_to_chat_interface: group_chat_container为NULL\n");
+        return;
+    }
+    
+    // 显示聊天界面，隐藏其他界面
     gtk_widget_show(win->chat_container);
     gtk_widget_hide(win->welcome_container);
+    gtk_widget_hide(win->group_chat_container);
     
     // 更新聊天历史（这里可以加载实际的聊天历史）
     GtkTextBuffer* buffer = gtk_text_view_get_buffer(GTK_TEXT_VIEW(win->chat_history_view));
@@ -608,6 +685,59 @@ static void switch_to_chat_interface(MainWindow* win, const gchar* friend_name) 
     main_window_update_status(win, status);
     g_free(status);
     printf("DEBUG: 聊天界面切换完成\n");
+}
+
+/**
+ * 切换到群聊界面
+ */
+static void switch_to_group_chat_interface(MainWindow* win, const gchar* group_name) {
+    printf("DEBUG: 切换到群聊界面，群组: %s\n", group_name);
+    win->current_ui_state = UI_STATE_GROUP_CHAT;
+    
+    if (win->group_chat_label) {
+        // 更新群聊标签
+        gchar* label_text = g_strdup_printf("群聊: %s", group_name);
+        gtk_label_set_text(GTK_LABEL(win->group_chat_label), label_text);
+        g_free(label_text);
+    }
+    
+    if (!win->welcome_container) {
+        printf("ERROR: switch_to_group_chat_interface: welcome_container为NULL\n");
+        return;
+    }
+    
+    if (!win->group_chat_container) {
+        printf("ERROR: switch_to_group_chat_interface: group_chat_container为NULL\n");
+        return;
+    }
+    
+    // 显示群聊界面，隐藏其他界面
+    gtk_widget_show(win->group_chat_container);
+    gtk_widget_hide(win->welcome_container);
+    if (win->chat_container) {
+        gtk_widget_hide(win->chat_container);
+    }
+    
+    // 更新群聊历史（这里可以加载实际的群聊历史）
+    GtkTextBuffer* buffer = gtk_text_view_get_buffer(GTK_TEXT_VIEW(win->group_chat_history_view));
+    
+    // 不清空历史，而是显示示例历史
+    // 在实际应用中，这里应该加载与group_name对应的群聊历史
+    gtk_text_buffer_set_text(buffer, "", -1); // 清空历史
+    
+    // 添加示例群聊历史
+    GtkTextIter buffer_iter;
+    gtk_text_buffer_get_end_iter(buffer, &buffer_iter);
+    
+    gchar* welcome_msg = g_strdup_printf("你已加入群组 %s 的聊天。\n", group_name);
+    gtk_text_buffer_insert(buffer, &buffer_iter, welcome_msg, -1);
+    g_free(welcome_msg);
+    
+    // 更新状态
+    gchar* status = g_strdup_printf("正在参与群组 %s 的聊天", group_name);
+    main_window_update_status(win, status);
+    g_free(status);
+    printf("DEBUG: 群聊界面切换完成\n");
 }
 
 /**
@@ -1249,7 +1379,8 @@ static void on_join_group_clicked(GtkWidget* widget, gpointer data) {
         
         if (group_name) {
             printf("进入群聊: %s\n", group_name);
-            main_window_update_status(win, "群聊功能正在开发中");
+            // 切换到群聊界面
+            switch_to_group_chat_interface(win, group_name);
             g_free(group_name);
         }
     }
