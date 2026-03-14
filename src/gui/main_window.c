@@ -34,7 +34,6 @@ static void on_goto_chat_clicked(GtkWidget* widget, gpointer data);
 static void on_delete_message_clicked(GtkWidget* widget, gpointer data);
 
 // UI创建函数声明
-static void create_menu_bar(MainWindow* win);
 static void create_toolbar(MainWindow* win);
 static void create_left_panel(MainWindow* win);
 static void create_group_list(MainWindow* win);
@@ -47,8 +46,10 @@ static void create_status_bar(MainWindow* win);
 static void create_network_status_box(MainWindow* win);
 static void create_welcome_interface(MainWindow* win);
 static void create_chat_interface(MainWindow* win);
+static void create_group_chat_interface(MainWindow* win);
 static void switch_to_welcome_interface(MainWindow* win);
 static void switch_to_chat_interface(MainWindow* win, const gchar* friend_name);
+static void switch_to_group_chat_interface(MainWindow* win, const gchar* group_name);
 
 /**
  * 创建主窗口
@@ -83,10 +84,7 @@ MainWindow* main_window_create(void) {
     win->main_box = gtk_box_new(GTK_ORIENTATION_VERTICAL, 0);
     gtk_container_add(GTK_CONTAINER(win->window), win->main_box);
     
-    // 创建菜单栏
-    create_menu_bar(win);
-    
-    // 创建工具栏
+    // 创建工具栏（包含Home、设置、关于、退出按钮）
     create_toolbar(win);
     
     // 创建分隔线
@@ -114,54 +112,7 @@ MainWindow* main_window_create(void) {
     return win;
 }
 
-/**
- * 创建菜单栏
- */
-static void create_menu_bar(MainWindow* win) {
-    // 创建菜单栏
-    win->menu_bar = gtk_menu_bar_new();
-    gtk_box_pack_start(GTK_BOX(win->main_box), win->menu_bar, FALSE, FALSE, 0);
-    
-    // 文件菜单
-    GtkWidget* file_menu_item = gtk_menu_item_new_with_label("文件");
-    win->file_menu = gtk_menu_new();
-    gtk_menu_item_set_submenu(GTK_MENU_ITEM(file_menu_item), win->file_menu);
-    gtk_menu_shell_append(GTK_MENU_SHELL(win->menu_bar), file_menu_item);
-    
-    // 文件菜单项
-    GtkWidget* quit_item = gtk_menu_item_new_with_label("退出");
-    g_signal_connect(quit_item, "activate", G_CALLBACK(on_quit_clicked), win);
-    gtk_menu_shell_append(GTK_MENU_SHELL(win->file_menu), quit_item);
-    
-    // 编辑菜单
-    GtkWidget* edit_menu_item = gtk_menu_item_new_with_label("编辑");
-    win->edit_menu = gtk_menu_new();
-    gtk_menu_item_set_submenu(GTK_MENU_ITEM(edit_menu_item), win->edit_menu);
-    gtk_menu_shell_append(GTK_MENU_SHELL(win->menu_bar), edit_menu_item);
-    
-    // 视图菜单
-    GtkWidget* view_menu_item = gtk_menu_item_new_with_label("视图");
-    win->view_menu = gtk_menu_new();
-    gtk_menu_item_set_submenu(GTK_MENU_ITEM(view_menu_item), win->view_menu);
-    gtk_menu_shell_append(GTK_MENU_SHELL(win->menu_bar), view_menu_item);
-    
-    // 好友菜单
-    GtkWidget* friends_menu_item = gtk_menu_item_new_with_label("好友");
-    win->friends_menu = gtk_menu_new();
-    gtk_menu_item_set_submenu(GTK_MENU_ITEM(friends_menu_item), win->friends_menu);
-    gtk_menu_shell_append(GTK_MENU_SHELL(win->menu_bar), friends_menu_item);
-    
-    // 帮助菜单
-    GtkWidget* help_menu_item = gtk_menu_item_new_with_label("帮助");
-    win->help_menu = gtk_menu_new();
-    gtk_menu_item_set_submenu(GTK_MENU_ITEM(help_menu_item), win->help_menu);
-    gtk_menu_shell_append(GTK_MENU_SHELL(win->menu_bar), help_menu_item);
-    
-    // 关于菜单项
-    GtkWidget* about_item = gtk_menu_item_new_with_label("关于");
-    g_signal_connect(about_item, "activate", G_CALLBACK(on_about_clicked), win);
-    gtk_menu_shell_append(GTK_MENU_SHELL(win->help_menu), about_item);
-}
+
 
 /**
  * 创建工具栏
@@ -188,6 +139,28 @@ static void create_toolbar(MainWindow* win) {
     win->settings_button = GTK_WIDGET(settings_item);
     g_signal_connect(win->settings_button, "clicked", G_CALLBACK(on_settings_clicked), win);
     gtk_toolbar_insert(GTK_TOOLBAR(win->toolbar), settings_item, -1);
+    
+    // 分隔符
+    GtkToolItem* separator = gtk_separator_tool_item_new();
+    gtk_toolbar_insert(GTK_TOOLBAR(win->toolbar), separator, -1);
+    
+    // 关于按钮
+    GtkToolItem* about_item = gtk_tool_button_new(
+        gtk_image_new_from_icon_name("help-about", GTK_ICON_SIZE_LARGE_TOOLBAR),
+        "关于"
+    );
+    GtkWidget* about_button = GTK_WIDGET(about_item);
+    g_signal_connect(about_button, "clicked", G_CALLBACK(on_about_clicked), win);
+    gtk_toolbar_insert(GTK_TOOLBAR(win->toolbar), about_item, -1);
+    
+    // 退出按钮
+    GtkToolItem* quit_item = gtk_tool_button_new(
+        gtk_image_new_from_icon_name("application-exit", GTK_ICON_SIZE_LARGE_TOOLBAR),
+        "退出"
+    );
+    GtkWidget* quit_button = GTK_WIDGET(quit_item);
+    g_signal_connect(quit_button, "clicked", G_CALLBACK(on_quit_clicked), win);
+    gtk_toolbar_insert(GTK_TOOLBAR(win->toolbar), quit_item, -1);
 }
 
 /**
@@ -417,17 +390,20 @@ static void create_right_panel(MainWindow* win) {
     gtk_container_set_border_width(GTK_CONTAINER(win->right_panel), 5);
     gtk_paned_add2(GTK_PANED(win->content_paned), win->right_panel);
     
-    // 创建欢迎界面和聊天界面
+    // 创建欢迎界面、聊天界面和群聊界面
     create_welcome_interface(win);
     create_chat_interface(win);
+    create_group_chat_interface(win);
     
-    // 将两个容器都添加到right_panel中
+    // 将三个容器都添加到right_panel中
     gtk_box_pack_start(GTK_BOX(win->right_panel), win->welcome_container, TRUE, TRUE, 0);
     gtk_box_pack_start(GTK_BOX(win->right_panel), win->chat_container, TRUE, TRUE, 0);
+    gtk_box_pack_start(GTK_BOX(win->right_panel), win->group_chat_container, TRUE, TRUE, 0);
     
-    // 初始显示欢迎界面，隐藏聊天界面
+    // 初始显示欢迎界面，隐藏其他界面
     gtk_widget_show(win->welcome_container);
     gtk_widget_hide(win->chat_container);
+    gtk_widget_hide(win->group_chat_container);
     
     // 设置初始状态
     win->current_ui_state = UI_STATE_WELCOME;
@@ -642,10 +618,17 @@ static void create_status_bar(MainWindow* win) {
     win->status_box = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 0);
     gtk_container_set_border_width(GTK_CONTAINER(win->status_box), 5);
     
-    // 设置背景颜色（浅灰色）
-    GdkRGBA bg_color;
-    gdk_rgba_parse(&bg_color, "#f0f0f0");
-    gtk_widget_override_background_color(win->status_box, GTK_STATE_FLAG_NORMAL, &bg_color);
+    // 使用CSS设置背景颜色（浅灰色）
+    GtkCssProvider* css_provider = gtk_css_provider_new();
+    const gchar* css_data = 
+        "box {"
+        "  background-color: #f0f0f0;"
+        "}";
+    gtk_css_provider_load_from_data(css_provider, css_data, -1, NULL);
+    gtk_style_context_add_provider(gtk_widget_get_style_context(win->status_box),
+                                  GTK_STYLE_PROVIDER(css_provider),
+                                  GTK_STYLE_PROVIDER_PRIORITY_APPLICATION);
+    g_object_unref(css_provider);
     
     // 左侧：状态提示标签
     win->status_label = gtk_label_new("");
@@ -681,10 +664,17 @@ static void create_network_status_box(MainWindow* win) {
     win->network_status_label = gtk_label_new("断开");
     gtk_label_set_xalign(GTK_LABEL(win->network_status_label), 0.0);
     
-    // 设置断开状态的颜色（红色）
-    GdkRGBA red_color;
-    gdk_rgba_parse(&red_color, "#ff0000");
-    gtk_widget_override_color(win->network_status_label, GTK_STATE_FLAG_NORMAL, &red_color);
+    // 使用CSS设置断开状态的颜色（红色）
+    GtkCssProvider* css_provider = gtk_css_provider_new();
+    const gchar* css_data = 
+        "label {"
+        "  color: #ff0000;"
+        "}";
+    gtk_css_provider_load_from_data(css_provider, css_data, -1, NULL);
+    gtk_style_context_add_provider(gtk_widget_get_style_context(win->network_status_label),
+                                  GTK_STYLE_PROVIDER(css_provider),
+                                  GTK_STYLE_PROVIDER_PRIORITY_APPLICATION);
+    g_object_unref(css_provider);
     
     gtk_box_pack_start(GTK_BOX(win->network_status_box), win->network_status_label, FALSE, FALSE, 0);
     
@@ -745,17 +735,37 @@ void main_window_set_connection_status(MainWindow* win, gboolean connected) {
         if (connected) {
             gtk_label_set_text(GTK_LABEL(win->network_status_label), "连接");
             
-            // 设置连接状态的颜色（绿色）
-            GdkRGBA green_color;
-            gdk_rgba_parse(&green_color, "#00aa00");
-            gtk_widget_override_color(win->network_status_label, GTK_STATE_FLAG_NORMAL, &green_color);
+            // 使用CSS设置连接状态的颜色（绿色）
+            GtkCssProvider* css_provider = gtk_css_provider_new();
+            const gchar* css_data = 
+                "label {"
+                "  color: #00aa00;"
+                "}";
+            gtk_css_provider_load_from_data(css_provider, css_data, -1, NULL);
+            
+            // 移除旧的样式提供者（通过添加新的提供者，旧的会被覆盖）
+            GtkStyleContext* context = gtk_widget_get_style_context(win->network_status_label);
+            gtk_style_context_add_provider(context,
+                                          GTK_STYLE_PROVIDER(css_provider),
+                                          GTK_STYLE_PROVIDER_PRIORITY_APPLICATION);
+            g_object_unref(css_provider);
         } else {
             gtk_label_set_text(GTK_LABEL(win->network_status_label), "断开");
             
-            // 设置断开状态的颜色（红色）
-            GdkRGBA red_color;
-            gdk_rgba_parse(&red_color, "#ff0000");
-            gtk_widget_override_color(win->network_status_label, GTK_STATE_FLAG_NORMAL, &red_color);
+            // 使用CSS设置断开状态的颜色（红色）
+            GtkCssProvider* css_provider = gtk_css_provider_new();
+            const gchar* css_data = 
+                "label {"
+                "  color: #ff0000;"
+                "}";
+            gtk_css_provider_load_from_data(css_provider, css_data, -1, NULL);
+            
+            // 移除旧的样式提供者（通过添加新的提供者，旧的会被覆盖）
+            GtkStyleContext* context = gtk_widget_get_style_context(win->network_status_label);
+            gtk_style_context_add_provider(context,
+                                          GTK_STYLE_PROVIDER(css_provider),
+                                          GTK_STYLE_PROVIDER_PRIORITY_APPLICATION);
+            g_object_unref(css_provider);
         }
     }
 }

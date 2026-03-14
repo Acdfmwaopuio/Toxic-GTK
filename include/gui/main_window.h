@@ -15,7 +15,8 @@
  */
 typedef enum {
     UI_STATE_WELCOME,      // 欢迎界面
-    UI_STATE_CHAT,         // 聊天界面
+    UI_STATE_CHAT,         // 好友聊天界面
+    UI_STATE_GROUP_CHAT,   // 群聊界面
     UI_STATE_MANAGE        // 好友/群组管理界面
 } UIState;
 
@@ -31,13 +32,7 @@ typedef struct {
     // 主布局容器
     GtkWidget* main_box;
     
-    // 菜单栏
-    GtkWidget* menu_bar;
-    GtkWidget* file_menu;
-    GtkWidget* edit_menu;
-    GtkWidget* view_menu;
-    GtkWidget* friends_menu;
-    GtkWidget* help_menu;
+    // 菜单栏已移除，功能移到工具栏
     
     // 工具栏
     GtkWidget* toolbar;
@@ -97,6 +92,15 @@ typedef struct {
     GtkWidget* chat_friend_label;       // 显示当前聊天好友
     GtkWidget* audio_call_button;       // 聊天界面中的音频通话按钮
     GtkWidget* video_call_button;       // 聊天界面中的视频通话按钮
+    
+    // 群聊界面组件
+    GtkWidget* group_chat_container;
+    GtkWidget* group_chat_label;        // 显示当前群聊名称
+    GtkWidget* group_chat_history_scroll;
+    GtkWidget* group_chat_history_view;
+    GtkWidget* group_chat_input_container;
+    GtkWidget* group_chat_input_entry;
+    GtkWidget* group_chat_send_button;
     
     // 状态栏（重新设计为水平布局）
     GtkWidget* status_bar;
