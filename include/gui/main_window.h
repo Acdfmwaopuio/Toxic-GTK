@@ -60,6 +60,16 @@ typedef struct {
     GtkWidget* start_chat_menu_item;
     GtkWidget* delete_friend_menu_item;
     
+    // 群组列表右键菜单
+    GtkWidget* group_context_menu;
+    GtkWidget* join_group_menu_item;
+    GtkWidget* leave_group_menu_item;
+    
+    // 消息列表右键菜单
+    GtkWidget* message_context_menu;
+    GtkWidget* goto_chat_menu_item;
+    GtkWidget* delete_message_menu_item;
+    
     // 群组列表区域（新增）
     GtkWidget* group_list_frame;
     GtkWidget* group_list_scroll;

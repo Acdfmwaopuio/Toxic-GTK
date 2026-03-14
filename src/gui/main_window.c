@@ -18,10 +18,20 @@ static void on_settings_clicked(GtkWidget* widget, gpointer data);
 static void on_about_clicked(GtkWidget* widget, gpointer data);
 static void on_quit_clicked(GtkWidget* widget, gpointer data);
 static void on_send_message_clicked(GtkWidget* widget, gpointer data);
+static void on_add_friend_clicked(GtkWidget* widget, gpointer data);
+static void on_add_group_clicked(GtkWidget* widget, gpointer data);
 static void on_friend_selected(GtkTreeView* tree_view, GtkTreePath* path, GtkTreeViewColumn* column, gpointer data);
 static gboolean on_friend_button_press(GtkWidget* widget, GdkEventButton* event, gpointer data);
 static void on_start_chat_from_menu(GtkWidget* widget, gpointer data);
 static void on_delete_friend_clicked(GtkWidget* widget, gpointer data);
+static void create_group_context_menu(MainWindow* win);
+static gboolean on_group_button_press(GtkWidget* widget, GdkEventButton* event, gpointer data);
+static void on_join_group_clicked(GtkWidget* widget, gpointer data);
+static void on_leave_group_clicked(GtkWidget* widget, gpointer data);
+static void create_message_context_menu(MainWindow* win);
+static gboolean on_message_button_press(GtkWidget* widget, GdkEventButton* event, gpointer data);
+static void on_goto_chat_clicked(GtkWidget* widget, gpointer data);
+static void on_delete_message_clicked(GtkWidget* widget, gpointer data);
 
 // UI创建函数声明
 static void create_menu_bar(MainWindow* win);
@@ -30,6 +40,8 @@ static void create_left_panel(MainWindow* win);
 static void create_group_list(MainWindow* win);
 static void create_message_list(MainWindow* win);
 static void create_friend_context_menu(MainWindow* win);
+static void create_group_context_menu(MainWindow* win);
+static void create_message_context_menu(MainWindow* win);
 static void create_right_panel(MainWindow* win);
 static void create_status_bar(MainWindow* win);
 static void create_network_status_box(MainWindow* win);
@@ -96,11 +108,8 @@ MainWindow* main_window_create(void) {
     GtkWidget* separator2 = gtk_separator_new(GTK_ORIENTATION_HORIZONTAL);
     gtk_box_pack_start(GTK_BOX(win->main_box), separator2, FALSE, FALSE, 0);
     
-    // 创建状态栏
+    // 创建状态栏（包含网络状态显示框）
     create_status_bar(win);
-    
-    // 创建网络状态显示框（在状态栏下面）
-    create_network_status_box(win);
     
     return win;
 }
@@ -237,6 +246,18 @@ static void create_group_list(MainWindow* win) {
                       0, "system-users",
                       1, "游戏群组",
                       2, "12人", -1);
+    
+    // 在群组列表底部添加"添加群组"按钮
+    GtkWidget* add_group_button = gtk_button_new_with_label("添加群组");
+    g_signal_connect(add_group_button, "clicked", G_CALLBACK(on_add_group_clicked), win);
+    gtk_box_pack_start(GTK_BOX(win->left_panel), add_group_button, FALSE, FALSE, 5);
+    
+    // 为群组列表添加上下文菜单
+    create_group_context_menu(win);
+    
+    // 连接右键点击事件
+    g_signal_connect(win->group_list_view, "button-press-event", 
+                    G_CALLBACK(on_group_button_press), win);
 }
 
 /**
@@ -295,6 +316,13 @@ static void create_message_list(MainWindow* win) {
                       0, "mail-unread",
                       1, "开发团队",
                       2, "会议通知", -1);
+    
+    // 为消息列表添加上下文菜单
+    create_message_context_menu(win);
+    
+    // 连接右键点击事件
+    g_signal_connect(win->message_list_view, "button-press-event", 
+                    G_CALLBACK(on_message_button_press), win);
 }
 
 /**
@@ -368,6 +396,11 @@ static void create_left_panel(MainWindow* win) {
     // 连接右键点击事件
     g_signal_connect(win->friend_list_view, "button-press-event", 
                     G_CALLBACK(on_friend_button_press), win);
+    
+    // 在好友列表底部添加"添加好友"按钮
+    GtkWidget* add_friend_button = gtk_button_new_with_label("添加好友");
+    g_signal_connect(add_friend_button, "clicked", G_CALLBACK(on_add_friend_clicked), win);
+    gtk_box_pack_start(GTK_BOX(win->left_panel), add_friend_button, FALSE, FALSE, 5);
     
     // 创建群组列表
     create_group_list(win);
@@ -580,22 +613,54 @@ static void switch_to_chat_interface(MainWindow* win, const gchar* friend_name) 
         return;
     }
     
-    // 移除当前显示的内容
+    // 检查chat_container是否已经是right_panel的子组件
     GList* children = gtk_container_get_children(GTK_CONTAINER(win->right_panel));
-    if (children) {
-        for (GList* iter = children; iter != NULL; iter = iter->next) {
-            if (iter->data) {
-                gtk_container_remove(GTK_CONTAINER(win->right_panel), GTK_WIDGET(iter->data));
-            }
+    
+    // 如果chat_container已经在right_panel中，不需要做任何事
+    gboolean chat_already_in_right_panel = FALSE;
+    for (GList* iter = children; iter != NULL; iter = iter->next) {
+        if (iter->data == win->chat_container) {
+            chat_already_in_right_panel = TRUE;
+            break;
         }
-        g_list_free(children);
     }
     
-    // 添加聊天界面
-    gtk_box_pack_start(GTK_BOX(win->right_panel), win->chat_container, TRUE, TRUE, 0);
+    if (!chat_already_in_right_panel) {
+        // 移除当前显示的内容
+        if (children) {
+            for (GList* iter = children; iter != NULL; iter = iter->next) {
+                if (iter->data && iter->data != win->chat_container) {
+                    gtk_container_remove(GTK_CONTAINER(win->right_panel), GTK_WIDGET(iter->data));
+                }
+            }
+            g_list_free(children);
+        }
+        
+        // 添加聊天界面
+        gtk_box_pack_start(GTK_BOX(win->right_panel), win->chat_container, TRUE, TRUE, 0);
+    } else {
+        if (children) {
+            g_list_free(children);
+        }
+    }
     
     // 显示聊天界面
     gtk_widget_show_all(win->chat_container);
+    
+    // 更新聊天历史（这里可以加载实际的聊天历史）
+    GtkTextBuffer* buffer = gtk_text_view_get_buffer(GTK_TEXT_VIEW(win->chat_history_view));
+    
+    // 不清空历史，而是显示示例历史
+    // 在实际应用中，这里应该加载与friend_name对应的聊天历史
+    gtk_text_buffer_set_text(buffer, "", -1); // 清空历史
+    
+    // 添加示例聊天历史
+    GtkTextIter buffer_iter;
+    gtk_text_buffer_get_end_iter(buffer, &buffer_iter);
+    
+    gchar* welcome_msg = g_strdup_printf("你已开始与 %s 聊天。\n", friend_name);
+    gtk_text_buffer_insert(buffer, &buffer_iter, welcome_msg, -1);
+    g_free(welcome_msg);
     
     // 更新状态
     gchar* status = g_strdup_printf("正在与 %s 聊天", friend_name);
@@ -920,11 +985,17 @@ static void on_home_clicked(GtkWidget* widget, gpointer data) {
     printf("Home按钮点击，返回欢迎界面。\n");
     
     if (!win) {
+        printf("ERROR: win指针为NULL\n");
         return;
     }
     
+    printf("DEBUG: 当前UI状态: %d\n", win->current_ui_state);
+    printf("DEBUG: right_panel: %p, welcome_container: %p\n", 
+           (void*)win->right_panel, (void*)win->welcome_container);
+    
     // 切换到欢迎界面
     switch_to_welcome_interface(win);
+    printf("DEBUG: 切换完成\n");
 }
 
 /**
@@ -948,20 +1019,8 @@ static void on_friend_selected(GtkTreeView* tree_view, GtkTreePath* path,
         if (friend_name) {
             printf("选择好友: %s\n", friend_name);
             
-            // 切换到聊天界面
+            // 切换到聊天界面（switch_to_chat_interface会处理聊天历史）
             switch_to_chat_interface(win, friend_name);
-            
-            // 更新聊天历史（这里可以加载实际的聊天历史）
-            GtkTextBuffer* buffer = gtk_text_view_get_buffer(GTK_TEXT_VIEW(win->chat_history_view));
-            gtk_text_buffer_set_text(buffer, "", -1); // 清空历史
-            
-            // 添加示例聊天历史
-            GtkTextIter buffer_iter;
-            gtk_text_buffer_get_end_iter(buffer, &buffer_iter);
-            
-            gchar* welcome_msg = g_strdup_printf("你已开始与 %s 聊天。\n", friend_name);
-            gtk_text_buffer_insert(buffer, &buffer_iter, welcome_msg, -1);
-            g_free(welcome_msg);
             
             g_free(friend_name);
         }
@@ -1037,20 +1096,8 @@ static void on_start_chat_from_menu(GtkWidget* widget, gpointer data) {
         if (friend_name) {
             printf("从菜单开始与 %s 聊天\n", friend_name);
             
-            // 切换到聊天界面
+            // 切换到聊天界面（switch_to_chat_interface会处理聊天历史）
             switch_to_chat_interface(win, friend_name);
-            
-            // 更新聊天历史（这里可以加载实际的聊天历史）
-            GtkTextBuffer* buffer = gtk_text_view_get_buffer(GTK_TEXT_VIEW(win->chat_history_view));
-            gtk_text_buffer_set_text(buffer, "", -1); // 清空历史
-            
-            // 添加示例聊天历史
-            GtkTextIter buffer_iter;
-            gtk_text_buffer_get_end_iter(buffer, &buffer_iter);
-            
-            gchar* welcome_msg = g_strdup_printf("你已开始与 %s 聊天。\n", friend_name);
-            gtk_text_buffer_insert(buffer, &buffer_iter, welcome_msg, -1);
-            g_free(welcome_msg);
             
             g_free(friend_name);
         }
@@ -1102,6 +1149,305 @@ static void on_delete_friend_clicked(GtkWidget* widget, gpointer data) {
             
             gtk_widget_destroy(dialog);
             g_free(friend_name);
+        }
+    }
+}
+
+/**
+ * 回调函数：添加好友按钮点击
+ */
+static void on_add_friend_clicked(GtkWidget* widget, gpointer data) {
+    (void)widget; // 未使用参数
+    MainWindow* win = (MainWindow*)data;
+    printf("添加好友按钮点击。\n");
+    
+    // 显示添加好友对话框
+    GtkWidget* dialog = gtk_message_dialog_new(
+        GTK_WINDOW(win->window),
+        GTK_DIALOG_MODAL | GTK_DIALOG_DESTROY_WITH_PARENT,
+        GTK_MESSAGE_INFO,
+        GTK_BUTTONS_OK,
+        "添加好友功能\n\n"
+        "请输入好友的Tox ID或扫描二维码。\n\n"
+        "此功能正在开发中。"
+    );
+    
+    gtk_window_set_title(GTK_WINDOW(dialog), "添加好友");
+    gtk_dialog_run(GTK_DIALOG(dialog));
+    gtk_widget_destroy(dialog);
+    
+    main_window_update_status(win, "添加好友功能正在开发中");
+}
+
+/**
+ * 回调函数：添加群组按钮点击
+ */
+static void on_add_group_clicked(GtkWidget* widget, gpointer data) {
+    (void)widget; // 未使用参数
+    MainWindow* win = (MainWindow*)data;
+    printf("添加群组按钮点击。\n");
+    
+    // 显示添加群组对话框
+    GtkWidget* dialog = gtk_message_dialog_new(
+        GTK_WINDOW(win->window),
+        GTK_DIALOG_MODAL | GTK_DIALOG_DESTROY_WITH_PARENT,
+        GTK_MESSAGE_INFO,
+        GTK_BUTTONS_OK,
+        "添加群组功能\n\n"
+        "可以创建新群组或加入现有群组。\n\n"
+        "此功能正在开发中。"
+    );
+    
+    gtk_window_set_title(GTK_WINDOW(dialog), "添加群组");
+    gtk_dialog_run(GTK_DIALOG(dialog));
+    gtk_widget_destroy(dialog);
+    
+    main_window_update_status(win, "添加群组功能正在开发中");
+}
+
+/**
+ * 创建群组列表右键菜单
+ */
+static void create_group_context_menu(MainWindow* win) {
+    // 创建菜单
+    win->group_context_menu = gtk_menu_new();
+    
+    // 进入群聊菜单项
+    win->join_group_menu_item = gtk_menu_item_new_with_label("进入群聊");
+    g_signal_connect(win->join_group_menu_item, "activate", 
+                    G_CALLBACK(on_join_group_clicked), win);
+    gtk_menu_shell_append(GTK_MENU_SHELL(win->group_context_menu), win->join_group_menu_item);
+    
+    // 离开群聊菜单项
+    win->leave_group_menu_item = gtk_menu_item_new_with_label("离开群聊");
+    g_signal_connect(win->leave_group_menu_item, "activate", 
+                    G_CALLBACK(on_leave_group_clicked), win);
+    gtk_menu_shell_append(GTK_MENU_SHELL(win->group_context_menu), win->leave_group_menu_item);
+    
+    // 显示菜单
+    gtk_widget_show_all(win->group_context_menu);
+}
+
+/**
+ * 回调函数：群组列表右键点击事件
+ */
+static gboolean on_group_button_press(GtkWidget* widget, GdkEventButton* event, gpointer data) {
+    MainWindow* win = (MainWindow*)data;
+    
+    // 检查是否是右键点击（按钮3）
+    if (event->button == 3) {
+        // 获取点击位置
+        GtkTreePath* path;
+        if (gtk_tree_view_get_path_at_pos(GTK_TREE_VIEW(widget), 
+                                         (gint)event->x, (gint)event->y, 
+                                         &path, NULL, NULL, NULL)) {
+            // 选择该行
+            GtkTreeSelection* selection = gtk_tree_view_get_selection(GTK_TREE_VIEW(widget));
+            gtk_tree_selection_select_path(selection, path);
+            gtk_tree_path_free(path);
+            
+            // 显示上下文菜单
+            gtk_menu_popup_at_pointer(GTK_MENU(win->group_context_menu), (GdkEvent*)event);
+            return TRUE;
+        }
+    }
+    return FALSE;
+}
+
+/**
+ * 回调函数：进入群聊
+ */
+static void on_join_group_clicked(GtkWidget* widget, gpointer data) {
+    (void)widget; // 未使用参数
+    MainWindow* win = (MainWindow*)data;
+    
+    // 获取当前选中的群组
+    GtkTreeSelection* selection = gtk_tree_view_get_selection(GTK_TREE_VIEW(win->group_list_view));
+    GtkTreeModel* model;
+    GtkTreeIter iter;
+    
+    if (gtk_tree_selection_get_selected(selection, &model, &iter)) {
+        // 获取群组名称
+        gchar* group_name = NULL;
+        gtk_tree_model_get(model, &iter, 1, &group_name, -1);
+        
+        if (group_name) {
+            printf("进入群聊: %s\n", group_name);
+            main_window_update_status(win, "群聊功能正在开发中");
+            g_free(group_name);
+        }
+    }
+}
+
+/**
+ * 回调函数：离开群聊（显示确认对话框）
+ */
+static void on_leave_group_clicked(GtkWidget* widget, gpointer data) {
+    (void)widget; // 未使用参数
+    MainWindow* win = (MainWindow*)data;
+    
+    // 获取当前选中的群组
+    GtkTreeSelection* selection = gtk_tree_view_get_selection(GTK_TREE_VIEW(win->group_list_view));
+    GtkTreeModel* model;
+    GtkTreeIter iter;
+    
+    if (gtk_tree_selection_get_selected(selection, &model, &iter)) {
+        // 获取群组名称
+        gchar* group_name = NULL;
+        gtk_tree_model_get(model, &iter, 1, &group_name, -1);
+        
+        if (group_name) {
+            printf("尝试离开群组: %s\n", group_name);
+            
+            // 创建确认对话框
+            GtkWidget* dialog = gtk_message_dialog_new(
+                GTK_WINDOW(win->window),
+                GTK_DIALOG_MODAL | GTK_DIALOG_DESTROY_WITH_PARENT,
+                GTK_MESSAGE_QUESTION,
+                GTK_BUTTONS_YES_NO,
+                "确认离开群组 '%s'?\n\n离开后将无法接收该群组的消息。",
+                group_name
+            );
+            
+            gtk_window_set_title(GTK_WINDOW(dialog), "确认离开群组");
+            
+            // 运行对话框
+            gint response = gtk_dialog_run(GTK_DIALOG(dialog));
+            
+            if (response == GTK_RESPONSE_YES) {
+                printf("确认离开群组: %s\n", group_name);
+                main_window_update_status(win, "离开群组功能正在开发中");
+            } else {
+                printf("取消离开群组: %s\n", group_name);
+            }
+            
+            gtk_widget_destroy(dialog);
+            g_free(group_name);
+        }
+    }
+}/**
+ * 创建消息列表右键菜单
+ */
+static void create_message_context_menu(MainWindow* win) {
+    // 创建菜单
+    win->message_context_menu = gtk_menu_new();
+    
+    // 转到对应聊天菜单项
+    win->goto_chat_menu_item = gtk_menu_item_new_with_label("转到对应聊天");
+    g_signal_connect(win->goto_chat_menu_item, "activate", 
+                    G_CALLBACK(on_goto_chat_clicked), win);
+    gtk_menu_shell_append(GTK_MENU_SHELL(win->message_context_menu), win->goto_chat_menu_item);
+    
+    // 删除本信息菜单项
+    win->delete_message_menu_item = gtk_menu_item_new_with_label("删除本信息");
+    g_signal_connect(win->delete_message_menu_item, "activate", 
+                    G_CALLBACK(on_delete_message_clicked), win);
+    gtk_menu_shell_append(GTK_MENU_SHELL(win->message_context_menu), win->delete_message_menu_item);
+    
+    // 显示菜单
+    gtk_widget_show_all(win->message_context_menu);
+}
+
+/**
+ * 回调函数：消息列表右键点击事件
+ */
+static gboolean on_message_button_press(GtkWidget* widget, GdkEventButton* event, gpointer data) {
+    MainWindow* win = (MainWindow*)data;
+    
+    // 检查是否是右键点击（按钮3）
+    if (event->button == 3) {
+        // 获取点击位置
+        GtkTreePath* path;
+        if (gtk_tree_view_get_path_at_pos(GTK_TREE_VIEW(widget), 
+                                         (gint)event->x, (gint)event->y, 
+                                         &path, NULL, NULL, NULL)) {
+            // 选择该行
+            GtkTreeSelection* selection = gtk_tree_view_get_selection(GTK_TREE_VIEW(widget));
+            gtk_tree_selection_select_path(selection, path);
+            gtk_tree_path_free(path);
+            
+            // 显示上下文菜单
+            gtk_menu_popup_at_pointer(GTK_MENU(win->message_context_menu), (GdkEvent*)event);
+            return TRUE;
+        }
+    }
+    return FALSE;
+}
+
+/**
+ * 回调函数：转到对应聊天
+ */
+static void on_goto_chat_clicked(GtkWidget* widget, gpointer data) {
+    (void)widget; // 未使用参数
+    MainWindow* win = (MainWindow*)data;
+    
+    // 获取当前选中的消息
+    GtkTreeSelection* selection = gtk_tree_view_get_selection(GTK_TREE_VIEW(win->message_list_view));
+    GtkTreeModel* model;
+    GtkTreeIter iter;
+    
+    if (gtk_tree_selection_get_selected(selection, &model, &iter)) {
+        // 获取发送者名称
+        gchar* sender_name = NULL;
+        gtk_tree_model_get(model, &iter, 1, &sender_name, -1);
+        
+        if (sender_name) {
+            printf("转到与 %s 的聊天\n", sender_name);
+            
+            // 切换到聊天界面
+            switch_to_chat_interface(win, sender_name);
+            
+            g_free(sender_name);
+        }
+    }
+}
+
+/**
+ * 回调函数：删除本信息（显示确认对话框）
+ */
+static void on_delete_message_clicked(GtkWidget* widget, gpointer data) {
+    (void)widget; // 未使用参数
+    MainWindow* win = (MainWindow*)data;
+    
+    // 获取当前选中的消息
+    GtkTreeSelection* selection = gtk_tree_view_get_selection(GTK_TREE_VIEW(win->message_list_view));
+    GtkTreeModel* model;
+    GtkTreeIter iter;
+    
+    if (gtk_tree_selection_get_selected(selection, &model, &iter)) {
+        // 获取发送者和预览
+        gchar* sender_name = NULL;
+        gchar* preview = NULL;
+        gtk_tree_model_get(model, &iter, 1, &sender_name, 2, &preview, -1);
+        
+        if (sender_name && preview) {
+            printf("尝试删除消息: %s - %s\n", sender_name, preview);
+            
+            // 创建确认对话框
+            GtkWidget* dialog = gtk_message_dialog_new(
+                GTK_WINDOW(win->window),
+                GTK_DIALOG_MODAL | GTK_DIALOG_DESTROY_WITH_PARENT,
+                GTK_MESSAGE_QUESTION,
+                GTK_BUTTONS_YES_NO,
+                "确认删除消息?\n\n发送者: %s\n预览: %s\n\n此操作不可撤销。",
+                sender_name, preview
+            );
+            
+            gtk_window_set_title(GTK_WINDOW(dialog), "确认删除消息");
+            
+            // 运行对话框
+            gint response = gtk_dialog_run(GTK_DIALOG(dialog));
+            
+            if (response == GTK_RESPONSE_YES) {
+                printf("确认删除消息\n");
+                main_window_update_status(win, "消息删除功能正在开发中");
+            } else {
+                printf("取消删除消息\n");
+            }
+            
+            gtk_widget_destroy(dialog);
+            g_free(sender_name);
+            g_free(preview);
         }
     }
 }
