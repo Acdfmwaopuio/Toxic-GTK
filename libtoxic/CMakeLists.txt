@@ -132,6 +132,11 @@ add_executable(test_utils tests/test_utils.c)
 target_link_libraries(test_utils toxic)
 add_test(NAME test_utils COMMAND test_utils)
 
+# 综合测试
+add_executable(test_all tests/test_all.c)
+target_link_libraries(test_all toxic)
+add_test(NAME test_all COMMAND test_all)
+
 # === 示例 ===
 
 # 基础示例
