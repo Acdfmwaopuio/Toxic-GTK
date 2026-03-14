@@ -400,22 +400,17 @@ static void create_right_panel(MainWindow* win) {
     gtk_container_set_border_width(GTK_CONTAINER(win->right_panel), 5);
     gtk_paned_add2(GTK_PANED(win->content_paned), win->right_panel);
     
-    // 创建欢迎界面、聊天界面和群聊界面
+    // 只创建欢迎界面，聊天和群聊界面在第一次切换时延迟创建
+    
+    // 初始只创建和显示欢迎界面
     create_welcome_interface(win);
-    create_chat_interface(win);
-    create_group_chat_interface(win);
-    
-    // 将三个容器都添加到right_panel中
-    // 初始所有容器都使用expand=FALSE，避免隐藏容器占据空间
-    gtk_box_pack_start(GTK_BOX(win->right_panel), win->welcome_container, FALSE, FALSE, 0);
-    gtk_box_pack_start(GTK_BOX(win->right_panel), win->chat_container, FALSE, FALSE, 0);
-    gtk_box_pack_start(GTK_BOX(win->right_panel), win->group_chat_container, FALSE, FALSE, 0);
-    
-    // 初始显示欢迎界面，并重新打包设置expand=TRUE
-    gtk_widget_set_sensitive(win->welcome_container, TRUE);
-    // 重新打包欢迎界面，设置expand=TRUE
     gtk_box_pack_start(GTK_BOX(win->right_panel), win->welcome_container, TRUE, TRUE, 0);
+    gtk_widget_set_sensitive(win->welcome_container, TRUE);
     gtk_widget_show_all(win->welcome_container);
+    
+    // 聊天和群聊界面初始为NULL，在第一次切换时创建
+    win->chat_container = NULL;
+    win->group_chat_container = NULL;
     
     // 隐藏其他界面并禁用它们（保持expand=FALSE）
     if (win->chat_container) {
@@ -632,38 +627,24 @@ static void switch_to_welcome_interface(MainWindow* win) {
         return;
     }
     
-    if (!win->chat_container) {
-        printf("ERROR: switch_to_welcome_interface: chat_container为NULL\n");
-        return;
-    }
-    
-    if (!win->group_chat_container) {
-        printf("ERROR: switch_to_welcome_interface: group_chat_container为NULL\n");
-        return;
-    }
-    
-    // 重新打包容器以改变expand参数
-    // 欢迎界面：expand=TRUE
+    // 显示欢迎界面
     if (win->welcome_container) {
-        gtk_box_pack_start(GTK_BOX(win->right_panel), win->welcome_container, TRUE, TRUE, 0);
         gtk_widget_set_no_show_all(win->welcome_container, FALSE);
         gtk_widget_set_visible(win->welcome_container, TRUE);
         gtk_widget_set_sensitive(win->welcome_container, TRUE);
         gtk_widget_show_all(win->welcome_container);
     }
     
-    // 聊天界面：expand=FALSE
+    // 隐藏聊天界面（如果已创建）
     if (win->chat_container) {
-        gtk_box_pack_start(GTK_BOX(win->right_panel), win->chat_container, FALSE, FALSE, 0);
         gtk_widget_set_no_show_all(win->chat_container, TRUE);
         gtk_widget_set_visible(win->chat_container, FALSE);
         gtk_widget_set_sensitive(win->chat_container, FALSE);
         gtk_widget_hide(win->chat_container);
     }
     
-    // 群聊界面：expand=FALSE
+    // 隐藏群聊界面（如果已创建）
     if (win->group_chat_container) {
-        gtk_box_pack_start(GTK_BOX(win->right_panel), win->group_chat_container, FALSE, FALSE, 0);
         gtk_widget_set_no_show_all(win->group_chat_container, TRUE);
         gtk_widget_set_visible(win->group_chat_container, FALSE);
         gtk_widget_set_sensitive(win->group_chat_container, FALSE);
@@ -705,43 +686,35 @@ static void switch_to_chat_interface(MainWindow* win, const gchar* friend_name) 
         return;
     }
     
+    // 延迟创建聊天界面（如果尚未创建）
     if (!win->chat_container) {
-        printf("ERROR: switch_to_chat_interface: chat_container为NULL\n");
-        return;
+        printf("DEBUG: 第一次切换到聊天界面，创建聊天容器\n");
+        create_chat_interface(win);
+        
+        // 将聊天容器添加到right_panel
+        if (win->chat_container && win->right_panel) {
+            gtk_box_pack_start(GTK_BOX(win->right_panel), win->chat_container, TRUE, TRUE, 0);
+        }
     }
     
-    if (!win->chat_container) {
-        printf("ERROR: switch_to_chat_interface: chat_container为NULL\n");
-        return;
-    }
-    
-    if (!win->group_chat_container) {
-        printf("ERROR: switch_to_chat_interface: group_chat_container为NULL\n");
-        return;
-    }
-    
-    // 重新打包容器以改变expand参数
-    // 聊天界面：expand=TRUE
+    // 显示聊天界面
     if (win->chat_container) {
-        gtk_box_pack_start(GTK_BOX(win->right_panel), win->chat_container, TRUE, TRUE, 0);
         gtk_widget_set_no_show_all(win->chat_container, FALSE);
         gtk_widget_set_visible(win->chat_container, TRUE);
         gtk_widget_set_sensitive(win->chat_container, TRUE);
         gtk_widget_show_all(win->chat_container);
     }
     
-    // 欢迎界面：expand=FALSE
+    // 隐藏欢迎界面
     if (win->welcome_container) {
-        gtk_box_pack_start(GTK_BOX(win->right_panel), win->welcome_container, FALSE, FALSE, 0);
         gtk_widget_set_no_show_all(win->welcome_container, TRUE);
         gtk_widget_set_visible(win->welcome_container, FALSE);
         gtk_widget_set_sensitive(win->welcome_container, FALSE);
         gtk_widget_hide(win->welcome_container);
     }
     
-    // 群聊界面：expand=FALSE
+    // 隐藏群聊界面（如果已创建）
     if (win->group_chat_container) {
-        gtk_box_pack_start(GTK_BOX(win->right_panel), win->group_chat_container, FALSE, FALSE, 0);
         gtk_widget_set_no_show_all(win->group_chat_container, TRUE);
         gtk_widget_set_visible(win->group_chat_container, FALSE);
         gtk_widget_set_sensitive(win->group_chat_container, FALSE);
@@ -794,33 +767,35 @@ static void switch_to_group_chat_interface(MainWindow* win, const gchar* group_n
         return;
     }
     
+    // 延迟创建群聊界面（如果尚未创建）
     if (!win->group_chat_container) {
-        printf("ERROR: switch_to_group_chat_interface: group_chat_container为NULL\n");
-        return;
+        printf("DEBUG: 第一次切换到群聊界面，创建群聊容器\n");
+        create_group_chat_interface(win);
+        
+        // 将群聊容器添加到right_panel
+        if (win->group_chat_container && win->right_panel) {
+            gtk_box_pack_start(GTK_BOX(win->right_panel), win->group_chat_container, TRUE, TRUE, 0);
+        }
     }
     
-    // 重新打包容器以改变expand参数
-    // 群聊界面：expand=TRUE
+    // 显示群聊界面
     if (win->group_chat_container) {
-        gtk_box_pack_start(GTK_BOX(win->right_panel), win->group_chat_container, TRUE, TRUE, 0);
         gtk_widget_set_no_show_all(win->group_chat_container, FALSE);
         gtk_widget_set_visible(win->group_chat_container, TRUE);
         gtk_widget_set_sensitive(win->group_chat_container, TRUE);
         gtk_widget_show_all(win->group_chat_container);
     }
     
-    // 欢迎界面：expand=FALSE
+    // 隐藏欢迎界面
     if (win->welcome_container) {
-        gtk_box_pack_start(GTK_BOX(win->right_panel), win->welcome_container, FALSE, FALSE, 0);
         gtk_widget_set_no_show_all(win->welcome_container, TRUE);
         gtk_widget_set_visible(win->welcome_container, FALSE);
         gtk_widget_set_sensitive(win->welcome_container, FALSE);
         gtk_widget_hide(win->welcome_container);
     }
     
-    // 聊天界面：expand=FALSE
+    // 隐藏聊天界面（如果已创建）
     if (win->chat_container) {
-        gtk_box_pack_start(GTK_BOX(win->right_panel), win->chat_container, FALSE, FALSE, 0);
         gtk_widget_set_no_show_all(win->chat_container, TRUE);
         gtk_widget_set_visible(win->chat_container, FALSE);
         gtk_widget_set_sensitive(win->chat_container, FALSE);
@@ -940,6 +915,9 @@ void main_window_destroy(MainWindow* win) {
             g_free(win->current_chat_friend);
             win->current_chat_friend = NULL;
         }
+        
+        // 注意：我们不需要手动销毁GTK容器，GTK会自动处理
+        // 容器在窗口销毁时会自动销毁
         
         // 释放主结构体
         free(win);
