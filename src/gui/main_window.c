@@ -411,7 +411,7 @@ static void create_right_panel(MainWindow* win) {
     create_group_chat_interface(win);
     
     // 将所有界面添加到GtkStack中
-    // 注意：GtkStack会自动管理显示/隐藏，一次只显示一个页面
+    // GtkStack会自动管理显示/隐藏，一次只显示一个页面，隐藏页面不占据空间
     
     // 欢迎界面
     gtk_stack_add_titled(GTK_STACK(win->right_panel), 
@@ -433,21 +433,6 @@ static void create_right_panel(MainWindow* win) {
     
     // 初始显示欢迎界面
     gtk_stack_set_visible_child_name(GTK_STACK(win->right_panel), "welcome");
-    
-    // 隐藏其他界面并禁用它们（保持expand=FALSE）
-    if (win->chat_container) {
-        gtk_widget_set_no_show_all(win->chat_container, TRUE);
-        gtk_widget_hide(win->chat_container);
-        gtk_widget_set_visible(win->chat_container, FALSE);
-        gtk_widget_set_sensitive(win->chat_container, FALSE);
-    }
-    
-    if (win->group_chat_container) {
-        gtk_widget_set_no_show_all(win->group_chat_container, TRUE);
-        gtk_widget_hide(win->group_chat_container);
-        gtk_widget_set_visible(win->group_chat_container, FALSE);
-        gtk_widget_set_sensitive(win->group_chat_container, FALSE);
-    }
     
     // 设置初始状态
     win->current_ui_state = UI_STATE_WELCOME;
