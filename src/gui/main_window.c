@@ -81,10 +81,15 @@ MainWindow* main_window_create(void) {
     win->connected = FALSE;
     
     // 初始化用户信息
-    win->tox_id = g_strdup("5EA682EA8B31041CE37F2A3D0330B4D2DB3FC7D9ACE6C77687122C971A5441123BC496BE070E");
+    win->tox_id = g_strdup("未连接");
     win->username = g_strdup("OpenClaw-Bot");
     win->status_message = g_strdup("在线");
     win->avatar_path = NULL;
+    
+    // 初始化 libtoxic 集成（如果可用）
+#ifdef HAVE_LIBTOXIC
+    win->toxic_ctx = NULL;  // 稍后在 show 时初始化
+#endif
     
     // 创建主窗口
     win->window = gtk_window_new(GTK_WINDOW_TOPLEVEL);
@@ -1228,6 +1233,14 @@ void main_window_destroy(MainWindow* win) {
         }
         
         // 注意：我们不需要手动销毁GTK容器，GTK会自动处理
+        // 释放 libtoxic 集成上下文
+#ifdef HAVE_LIBTOXIC
+        if (win->toxic_ctx) {
+            toxic_integration_free(win->toxic_ctx);
+            win->toxic_ctx = NULL;
+        }
+#endif
+
         // 容器在窗口销毁时会自动销毁
         
         // 释放主结构体
@@ -1241,6 +1254,20 @@ void main_window_destroy(MainWindow* win) {
 void main_window_show(MainWindow* win) {
     if (win && win->window) {
         // 显示主窗口（所有组件的初始可见性已在create_right_panel中设置）
+        // 初始化 libtoxic 集成（如果可用）
+#ifdef HAVE_LIBTOXIC
+        if (!win->toxic_ctx && win->network_status_label && win->connect_button) {
+            printf("🚀 初始化 libtoxic 集成...\n");
+            win->toxic_ctx = toxic_integration_new(win->network_status_label, win->connect_button);
+            if (win->toxic_ctx) {
+                printf("✅ libtoxic 集成初始化成功\n");
+                printf("📡 Tox ID: %s\n", toxic_integration_get_id(win->toxic_ctx));
+            } else {
+                fprintf(stderr, "❌ libtoxic 集成初始化失败\n");
+            }
+        }
+#endif
+
         gtk_widget_show_all(win->window);
     }
 }
@@ -1424,16 +1451,50 @@ static void on_connect_clicked(GtkWidget* widget, gpointer data) {
     MainWindow* win = (MainWindow*)data;
     printf("连接按钮点击。\n");
     
-    // 切换连接状态
+#ifdef HAVE_LIBTOXIC
+    // 使用 libtoxic 实现真实的 Tox 连接
+    if (!win->toxic_ctx) {
+        fprintf(stderr, "错误：Toxic 上下文未初始化\n");
+        return;
+    }
+    
+    if (toxic_integration_is_connected(win->toxic_ctx)) {
+        // 断开连接
+        printf("🔌 正在断开 Tox 网络...\n");
+        toxic_integration_disconnect(win->toxic_ctx);
+        main_window_update_status(win, "已断开 Tox 网络");
+        main_window_set_connection_status(win, FALSE);
+    } else {
+        // 连接网络
+        printf("🚀 正在连接 Tox 网络...\n");
+        main_window_update_status(win, "正在连接 Tox 网络...");
+        
+        int ret = toxic_integration_connect(win->toxic_ctx);
+        if (ret == 0) {
+            // 连接成功（或正在连接）
+            const char *tox_id = toxic_integration_get_id(win->toxic_ctx);
+            char status_msg[256];
+            snprintf(status_msg, sizeof(status_msg), "Tox ID: %.20s...", tox_id);
+            main_window_update_status(win, status_msg);
+            
+            // 更新 Tox ID
+            if (win->tox_id) g_free(win->tox_id);
+            win->tox_id = g_strdup(tox_id);
+        } else {
+            main_window_update_status(win, "连接失败");
+        }
+    }
+#else
+    // 旧版模拟实现（无 libtoxic）
     gboolean new_status = !win->connected;
     main_window_set_connection_status(win, new_status);
     
-    // 更新状态栏消息
     if (new_status) {
         main_window_update_status(win, "已连接到网络");
     } else {
         main_window_update_status(win, "已断开网络连接");
     }
+#endif
 }
 
 /**

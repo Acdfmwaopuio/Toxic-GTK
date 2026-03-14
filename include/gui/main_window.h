@@ -10,6 +10,11 @@
 
 #include <gtk/gtk.h>
 
+// 如果 libtoxic 可用，包含集成模块
+#ifdef HAVE_LIBTOXIC
+#include "toxic_integration.h"
+#endif
+
 /**
  * 界面状态枚举
  */
@@ -127,6 +132,11 @@ typedef struct {
     gchar* username;                    // 用户名
     gchar* status_message;              // 个性签名
     gchar* avatar_path;                 // 头像路径
+    
+    // libtoxic 集成（如果可用）
+#ifdef HAVE_LIBTOXIC
+    ToxicIntegration *toxic_ctx;        // Toxic 集成上下文
+#endif
     
 } MainWindow;
 

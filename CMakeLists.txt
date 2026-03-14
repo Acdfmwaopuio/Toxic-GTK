@@ -48,13 +48,30 @@ if(NOT GTK3_FOUND)
     message(FATAL_ERROR "GTK3 not found. Install libgtk-3-dev or gtk3-devel")
 endif()
 
-# libtoxcore 依赖（暂时禁用，因为这是空程序）
-# pkg_check_modules(TOXCORE REQUIRED toxcore)
-# if(NOT TOXCORE_FOUND)
-#     message(FATAL_ERROR "libtoxcore not found. Install libtoxcore-dev or libtoxcore-devel")
-# endif()
-set(TOXCORE_INCLUDE_DIRS "")
-set(TOXCORE_LIBRARIES "")
+# libtoxcore 依赖（通过 libtoxic）
+# 添加 libtoxic 子模块
+if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/libtoxic)
+    add_subdirectory(libtoxic)
+    set(LIBTOXIC_FOUND TRUE)
+    message(STATUS "libtoxic found: ${CMAKE_CURRENT_SOURCE_DIR}/libtoxic")
+else()
+    # 尝试使用系统安装的 libtoxic
+    pkg_check_modules(LIBTOXIC libtoxic)
+    if(LIBTOXIC_FOUND)
+        message(STATUS "libtoxic found via pkg-config")
+    else()
+        message(WARNING "libtoxic not found, network features disabled")
+        set(LIBTOXIC_FOUND FALSE)
+    endif()
+endif()
+
+# 设置 toxcore 依赖（通过 libtoxic 或直接使用）
+if(LIBTOXIC_FOUND)
+    pkg_check_modules(TOXCORE REQUIRED toxcore)
+else()
+    set(TOXCORE_INCLUDE_DIRS "")
+    set(TOXCORE_LIBRARIES "")
+endif()
 
 # 可选依赖
 pkg_check_modules(JSONGLIB json-glib-1.0)
@@ -65,7 +82,13 @@ pkg_check_modules(LIBCURL libcurl)
 include_directories(
     ${CMAKE_CURRENT_SOURCE_DIR}/include
     ${GTK3_INCLUDE_DIRS}
+    ${TOXCORE_INCLUDE_DIRS}
 )
+
+if(LIBTOXIC_FOUND)
+    # 添加 libtoxic 包含目录
+    include_directories(${CMAKE_CURRENT_SOURCE_DIR}/libtoxic/include)
+endif()
 
 if(JSONGLIB_FOUND)
     include_directories(${JSONGLIB_INCLUDE_DIRS})
@@ -82,6 +105,12 @@ set(SOURCES
     src/gui/main_window.c
 )
 
+# 如果 libtoxic 可用，添加集成模块
+if(LIBTOXIC_FOUND)
+    list(APPEND SOURCES src/toxic_integration.c)
+    message(STATUS "Adding toxic_integration module")
+endif()
+
 # 头文件（简化版本 - 只包含存在的文件）
 set(HEADERS
     include/toxic-gtk.h
@@ -97,6 +126,16 @@ target_link_libraries(toxic-gtk
     ${GTK3_LIBRARIES}
     m  # 数学库
 )
+
+# 如果 libtoxic 可用，链接相关库
+if(LIBTOXIC_FOUND)
+    target_link_libraries(toxic-gtk
+        toxic
+        ${TOXCORE_LIBRARIES}
+        pthread
+    )
+    target_compile_definitions(toxic-gtk PRIVATE HAVE_LIBTOXIC)
+endif()
 
 if(JSONGLIB_FOUND)
     target_link_libraries(toxic-gtk ${JSONGLIB_LIBRARIES})
