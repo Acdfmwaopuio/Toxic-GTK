@@ -417,12 +417,21 @@ static void create_right_panel(MainWindow* win) {
     gtk_container_set_border_width(GTK_CONTAINER(win->right_panel), 5);
     gtk_paned_add2(GTK_PANED(win->content_paned), win->right_panel);
     
-    // 创建欢迎界面和聊天界面，但初始只显示欢迎界面
+    // 创建欢迎界面和聊天界面
     create_welcome_interface(win);
     create_chat_interface(win);
     
-    // 初始显示欢迎界面
-    switch_to_welcome_interface(win);
+    // 将两个容器都添加到right_panel中
+    gtk_box_pack_start(GTK_BOX(win->right_panel), win->welcome_container, TRUE, TRUE, 0);
+    gtk_box_pack_start(GTK_BOX(win->right_panel), win->chat_container, TRUE, TRUE, 0);
+    
+    // 初始显示欢迎界面，隐藏聊天界面
+    gtk_widget_show(win->welcome_container);
+    gtk_widget_hide(win->chat_container);
+    
+    // 设置初始状态
+    win->current_ui_state = UI_STATE_WELCOME;
+    main_window_update_status(win, "欢迎界面");
 }
 
 /**
@@ -543,57 +552,37 @@ static void create_chat_interface(MainWindow* win) {
  */
 static void switch_to_welcome_interface(MainWindow* win) {
     if (!win) {
+        printf("ERROR: switch_to_welcome_interface: win指针为NULL\n");
         return;
     }
     
+    printf("DEBUG: 切换到欢迎界面\n");
     win->current_ui_state = UI_STATE_WELCOME;
     
-    if (!win->right_panel || !win->welcome_container) {
+    if (!win->welcome_container) {
+        printf("ERROR: switch_to_welcome_interface: welcome_container为NULL\n");
         return;
     }
     
-    // 检查welcome_container是否已经是right_panel的子组件
-    GList* children = gtk_container_get_children(GTK_CONTAINER(win->right_panel));
-    
-    // 如果welcome_container已经在right_panel中，不需要做任何事
-    gboolean welcome_already_in_right_panel = FALSE;
-    for (GList* iter = children; iter != NULL; iter = iter->next) {
-        if (iter->data == win->welcome_container) {
-            welcome_already_in_right_panel = TRUE;
-            break;
-        }
+    if (!win->chat_container) {
+        printf("ERROR: switch_to_welcome_interface: chat_container为NULL\n");
+        return;
     }
     
-    if (!welcome_already_in_right_panel) {
-        // 移除当前显示的内容
-        if (children) {
-            for (GList* iter = children; iter != NULL; iter = iter->next) {
-                if (iter->data && iter->data != win->welcome_container) {
-                    gtk_container_remove(GTK_CONTAINER(win->right_panel), GTK_WIDGET(iter->data));
-                }
-            }
-            g_list_free(children);
-        }
-        
-        // 添加欢迎界面
-        gtk_box_pack_start(GTK_BOX(win->right_panel), win->welcome_container, TRUE, TRUE, 0);
-    } else {
-        if (children) {
-            g_list_free(children);
-        }
-    }
-    
-    // 显示欢迎界面
-    gtk_widget_show_all(win->welcome_container);
+    // 显示欢迎界面，隐藏聊天界面
+    gtk_widget_show(win->welcome_container);
+    gtk_widget_hide(win->chat_container);
     
     // 更新状态
     main_window_update_status(win, "欢迎界面");
+    printf("DEBUG: 欢迎界面切换完成\n");
 }
 
 /**
  * 切换到聊天界面
  */
 static void switch_to_chat_interface(MainWindow* win, const gchar* friend_name) {
+    printf("DEBUG: 切换到聊天界面，好友: %s\n", friend_name);
     win->current_ui_state = UI_STATE_CHAT;
     
     // 更新当前聊天好友
@@ -609,43 +598,19 @@ static void switch_to_chat_interface(MainWindow* win, const gchar* friend_name) 
         g_free(label_text);
     }
     
-    if (!win->right_panel || !win->chat_container) {
+    if (!win->welcome_container) {
+        printf("ERROR: switch_to_chat_interface: welcome_container为NULL\n");
         return;
     }
     
-    // 检查chat_container是否已经是right_panel的子组件
-    GList* children = gtk_container_get_children(GTK_CONTAINER(win->right_panel));
-    
-    // 如果chat_container已经在right_panel中，不需要做任何事
-    gboolean chat_already_in_right_panel = FALSE;
-    for (GList* iter = children; iter != NULL; iter = iter->next) {
-        if (iter->data == win->chat_container) {
-            chat_already_in_right_panel = TRUE;
-            break;
-        }
+    if (!win->chat_container) {
+        printf("ERROR: switch_to_chat_interface: chat_container为NULL\n");
+        return;
     }
     
-    if (!chat_already_in_right_panel) {
-        // 移除当前显示的内容
-        if (children) {
-            for (GList* iter = children; iter != NULL; iter = iter->next) {
-                if (iter->data && iter->data != win->chat_container) {
-                    gtk_container_remove(GTK_CONTAINER(win->right_panel), GTK_WIDGET(iter->data));
-                }
-            }
-            g_list_free(children);
-        }
-        
-        // 添加聊天界面
-        gtk_box_pack_start(GTK_BOX(win->right_panel), win->chat_container, TRUE, TRUE, 0);
-    } else {
-        if (children) {
-            g_list_free(children);
-        }
-    }
-    
-    // 显示聊天界面
-    gtk_widget_show_all(win->chat_container);
+    // 显示聊天界面，隐藏欢迎界面
+    gtk_widget_show(win->chat_container);
+    gtk_widget_hide(win->welcome_container);
     
     // 更新聊天历史（这里可以加载实际的聊天历史）
     GtkTextBuffer* buffer = gtk_text_view_get_buffer(GTK_TEXT_VIEW(win->chat_history_view));
@@ -666,6 +631,7 @@ static void switch_to_chat_interface(MainWindow* win, const gchar* friend_name) 
     gchar* status = g_strdup_printf("正在与 %s 聊天", friend_name);
     main_window_update_status(win, status);
     g_free(status);
+    printf("DEBUG: 聊天界面切换完成\n");
 }
 
 /**
