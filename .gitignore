@@ -1,4 +1,5 @@
 build/
+build-demo/
 *.o
 *.so
 *.a

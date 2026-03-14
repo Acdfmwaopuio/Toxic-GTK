@@ -84,6 +84,7 @@ toxic-gtk/
 - [x] 项目规划和架构设计
 - [x] 构建系统框架
 - [x] 基础目录结构
+- [x] Toxic UI 状态机演示程序
 
 #### 进行中
 - [ ] CMake 构建配置
@@ -163,6 +164,33 @@ sudo make install
 - 项目主页：`/home/user/srcs/toxic-gtk`
 - 问题跟踪：GitHub Issues (如果项目迁移到 GitHub)
 - 讨论：项目文档和设计文档
+
+## 状态机演示程序
+
+项目包含一个独立的Toxic UI状态机演示程序，用于可视化展示Toxic用户界面的状态机结构：
+
+### 位置
+- 源代码：`src/gui/` 目录
+- 文档：`src/gui/README.md`
+
+### 快速运行
+```bash
+# 构建演示程序
+chmod +x build-demo.sh
+./build-demo.sh
+
+# 运行程序
+cd build-demo
+./toxic-state-machine-demo
+```
+
+### 程序功能
+- 可视化展示Toxic UI的7个状态层次
+- 模拟状态转移逻辑
+- 基于《Toxic UI状态机分析.md》文档
+- 提供交互式按钮触发状态转移
+
+这个演示程序是Toxic-GTK项目的第一个落实代码，为后续开发提供了状态机框架参考。
 
 ## 相关项目
 
