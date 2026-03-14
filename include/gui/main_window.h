@@ -41,21 +41,34 @@ typedef struct {
     
     // 工具栏
     GtkWidget* toolbar;
-    GtkWidget* manage_friends_button;   // 原添加好友按钮，改为好友/群组管理
-    GtkWidget* start_chat_button;
-    GtkWidget* audio_call_button;
-    GtkWidget* video_call_button;
-    GtkWidget* home_button;             // 新增：返回欢迎界面按钮
+    GtkWidget* home_button;             // 返回欢迎界面按钮
     GtkWidget* settings_button;
     
     // 主内容区域（水平分割）
     GtkWidget* content_paned;
     
-    // 左侧面板（好友列表）
+    // 左侧面板（垂直分割为三个区域）
     GtkWidget* left_panel;
+    
+    // 好友列表区域
     GtkWidget* friend_list_frame;
     GtkWidget* friend_list_scroll;
     GtkWidget* friend_list_view;
+    
+    // 好友列表右键菜单
+    GtkWidget* friend_context_menu;
+    GtkWidget* start_chat_menu_item;
+    GtkWidget* delete_friend_menu_item;
+    
+    // 群组列表区域（新增）
+    GtkWidget* group_list_frame;
+    GtkWidget* group_list_scroll;
+    GtkWidget* group_list_view;
+    
+    // 消息列表区域（新增）
+    GtkWidget* message_list_frame;
+    GtkWidget* message_list_scroll;
+    GtkWidget* message_list_view;
     
     // 右侧面板容器（动态内容）
     GtkWidget* right_panel;
@@ -72,10 +85,17 @@ typedef struct {
     GtkWidget* chat_input_entry;
     GtkWidget* chat_send_button;
     GtkWidget* chat_friend_label;       // 显示当前聊天好友
+    GtkWidget* audio_call_button;       // 聊天界面中的音频通话按钮
+    GtkWidget* video_call_button;       // 聊天界面中的视频通话按钮
     
+    // 状态栏（重新设计为水平布局）
     GtkWidget* status_bar;
+    GtkWidget* status_box;              // 水平布局容器
     
-    // 网络状态显示框
+    // 状态提示标签（左侧）
+    GtkWidget* status_label;
+    
+    // 网络状态显示框（右侧）
     GtkWidget* network_status_box;
     GtkWidget* network_status_label;
     
