@@ -401,7 +401,7 @@ static void create_right_panel(MainWindow* win) {
     gtk_box_pack_start(GTK_BOX(win->right_panel), win->group_chat_container, TRUE, TRUE, 0);
     
     // 初始显示欢迎界面，隐藏其他界面
-    gtk_widget_show(win->welcome_container);
+    gtk_widget_show_all(win->welcome_container);
     gtk_widget_hide(win->chat_container);
     gtk_widget_hide(win->group_chat_container);
     
@@ -616,7 +616,7 @@ static void switch_to_welcome_interface(MainWindow* win) {
     }
     
     // 显示欢迎界面，隐藏其他界面
-    gtk_widget_show(win->welcome_container);
+    gtk_widget_show_all(win->welcome_container);
     gtk_widget_hide(win->chat_container);
     gtk_widget_hide(win->group_chat_container);
     
@@ -661,7 +661,7 @@ static void switch_to_chat_interface(MainWindow* win, const gchar* friend_name) 
     }
     
     // 显示聊天界面，隐藏其他界面
-    gtk_widget_show(win->chat_container);
+    gtk_widget_show_all(win->chat_container);
     gtk_widget_hide(win->welcome_container);
     gtk_widget_hide(win->group_chat_container);
     
@@ -712,7 +712,7 @@ static void switch_to_group_chat_interface(MainWindow* win, const gchar* group_n
     }
     
     // 显示群聊界面，隐藏其他界面
-    gtk_widget_show(win->group_chat_container);
+    gtk_widget_show_all(win->group_chat_container);
     gtk_widget_hide(win->welcome_container);
     if (win->chat_container) {
         gtk_widget_hide(win->chat_container);
@@ -832,42 +832,8 @@ void main_window_destroy(MainWindow* win) {
  */
 void main_window_show(MainWindow* win) {
     if (win && win->window) {
-        // 显示主窗口和所有顶层组件
-        gtk_widget_show(win->window);
-        
-        // 显示菜单栏（已移除，跳过）
-        // 显示工具栏
-        if (win->toolbar) {
-            gtk_widget_show(win->toolbar);
-        }
-        
-        // 显示左侧面板
-        if (win->left_panel) {
-            gtk_widget_show(win->left_panel);
-        }
-        
-        // 显示右侧面板
-        if (win->right_panel) {
-            gtk_widget_show(win->right_panel);
-        }
-        
-        // 显示状态栏
-        if (win->status_box) {
-            gtk_widget_show(win->status_box);
-        }
-        
-        // 只显示欢迎界面，隐藏其他界面
-        if (win->welcome_container) {
-            gtk_widget_show(win->welcome_container);
-        }
-        
-        if (win->chat_container) {
-            gtk_widget_hide(win->chat_container);
-        }
-        
-        if (win->group_chat_container) {
-            gtk_widget_hide(win->group_chat_container);
-        }
+        // 显示主窗口（所有组件的初始可见性已在create_right_panel中设置）
+        gtk_widget_show_all(win->window);
     }
 }
 
