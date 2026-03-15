@@ -128,6 +128,9 @@ MainWindow* main_window_create(void) {
     win->toxic_ctx = NULL;  // 稍后在 show 时初始化
 #endif
     
+    // 初始化本地昵称存储（公钥 → 自定义昵称）
+    win->friend_local_nicks = g_hash_table_new_full(g_str_hash, g_str_equal, g_free, g_free);
+    
     // 创建主窗口
     win->window = gtk_window_new(GTK_WINDOW_TOPLEVEL);
     gtk_window_set_title(GTK_WINDOW(win->window), "Toxic-GTK");
@@ -1363,6 +1366,12 @@ void main_window_destroy(MainWindow* win) {
         if (win->data_file_path) {
             g_free(win->data_file_path);
             win->data_file_path = NULL;
+        }
+        
+        // 释放本地昵称存储
+        if (win->friend_local_nicks) {
+            g_hash_table_destroy(win->friend_local_nicks);
+            win->friend_local_nicks = NULL;
         }
         
         // 容器在窗口销毁时会自动销毁
@@ -3207,11 +3216,22 @@ static void friend_list_add(MainWindow* win, const char* name, const char* publi
     
     GtkListStore *store = GTK_LIST_STORE(gtk_tree_view_get_model(GTK_TREE_VIEW(win->friend_list_view)));
     
+    // 优先使用本地昵称（如果有）
+    const char* display_name = NULL;
+    if (win->friend_local_nicks) {
+        display_name = g_hash_table_lookup(win->friend_local_nicks, public_key);
+    }
+    
+    // 如果没有本地昵称，使用 Tox 昵称或公钥
+    if (!display_name || strlen(display_name) == 0) {
+        display_name = (name && strlen(name) > 0) ? name : public_key;
+    }
+    
     GtkTreeIter iter;
     gtk_list_store_append(store, &iter);
     gtk_list_store_set(store, &iter,
                         0, online ? "network-wired" : "network-offline",
-                        1, name[0] ? name : public_key,
+                        1, display_name,
                         2, online ? "在线" : "离线",
                         3, public_key,  // 存储公钥（隐藏列）
                         -1);
@@ -3443,12 +3463,27 @@ static void on_save_friend_nick(GtkWidget *widget, gpointer user_data) {
     GtkWidget* dialog = gtk_widget_get_toplevel(widget);
     if (!GTK_IS_DIALOG(dialog)) return;
     
+    // 获取当前选中的好友公钥
+    GtkTreeSelection *selection = gtk_tree_view_get_selection(GTK_TREE_VIEW(win->friend_list_view));
+    GtkTreeModel *model;
+    GtkTreeIter iter;
+    gchar* public_key = NULL;
+    
+    if (gtk_tree_selection_get_selected(selection, &model, &iter)) {
+        gtk_tree_model_get(model, &iter, 3, &public_key, -1);
+    }
+    
+    if (!public_key) {
+        gtk_label_set_text(GTK_LABEL(win->status_label), "⚠️ 请先选择好友");
+        return;
+    }
+    
     GtkWidget* content = gtk_dialog_get_content_area(GTK_DIALOG(dialog));
     GList *children = gtk_container_get_children(GTK_CONTAINER(content));
     
     // 遍历查找昵称输入框
-    for (GList *iter = children; iter != NULL; iter = iter->next) {
-        GtkWidget *child = GTK_WIDGET(iter->data);
+    for (GList *child_iter = children; child_iter != NULL; child_iter = child_iter->next) {
+        GtkWidget *child = GTK_WIDGET(child_iter->data);
         if (GTK_IS_BOX(child)) {
             // 找到主 box，继续查找
             GList *main_children = gtk_container_get_children(GTK_CONTAINER(child));
@@ -3465,20 +3500,16 @@ static void on_save_friend_nick(GtkWidget *widget, gpointer user_data) {
                                 GtkEntry *entry = GTK_ENTRY(box_children->data);
                                 const gchar *new_nick = gtk_entry_get_text(entry);
                                 
-                                // TODO: 保存到本地存储
-                                printf("💾 保存昵称：%s\n", new_nick);
+                                // 保存到本地哈希表（公钥 → 昵称）
+                                g_hash_table_insert(win->friend_local_nicks, 
+                                                    g_strdup(public_key), 
+                                                    g_strdup(new_nick));
+                                printf("💾 保存昵称 [%s]: %s\n", public_key, new_nick);
                                 
-                                // 更新好友列表中的名称
-                                GtkTreeSelection *selection = gtk_tree_view_get_selection(GTK_TREE_VIEW(win->friend_list_view));
-                                GtkTreeModel *model;
-                                GtkTreeIter iter;
-                                
-                                if (gtk_tree_selection_get_selected(selection, &model, &iter)) {
-                                    // 更新列表中的名称（第 1 列）
-                                    gtk_list_store_set(GTK_LIST_STORE(model), &iter, 1, new_nick, -1);
-                                    gtk_label_set_text(GTK_LABEL(win->status_label), 
-                                                        "✅ 昵称已保存并更新");
-                                }
+                                // 更新好友列表中的名称（第 1 列）
+                                gtk_list_store_set(GTK_LIST_STORE(model), &iter, 1, new_nick, -1);
+                                gtk_label_set_text(GTK_LABEL(win->status_label), 
+                                                    "✅ 昵称已保存并更新");
                             }
                             g_list_free(box_children);
                         }
@@ -3489,6 +3520,7 @@ static void on_save_friend_nick(GtkWidget *widget, gpointer user_data) {
         }
     }
     g_list_free(children);
+    g_free(public_key);
 }
 
 /**

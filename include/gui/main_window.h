@@ -147,6 +147,9 @@ typedef struct {
     // 定时刷新任务
     guint refresh_timer_id;             // 5 秒定时刷新任务 ID
     gboolean is_refreshing;             // 防止重入标志
+    
+    // 本地昵称存储（公钥 → 自定义昵称）
+    GHashTable* friend_local_nicks;     // 本地昵称哈希表
 } MainWindow;
 
 /**
