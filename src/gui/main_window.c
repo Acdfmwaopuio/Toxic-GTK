@@ -77,6 +77,10 @@ static void on_goto_chat_clicked(GtkWidget* widget, gpointer data);
 static void on_delete_message_clicked(GtkWidget* widget, gpointer data);
 static void on_group_double_clicked(GtkTreeView* tree_view, GtkTreePath* path, GtkTreeViewColumn* column, gpointer data);
 static void on_message_double_clicked(GtkTreeView* tree_view, GtkTreePath* path, GtkTreeViewColumn* column, gpointer data);
+static void on_upload_clicked(GtkWidget* widget, gpointer data);
+static gboolean on_chat_input_key_pressed(GtkWidget* widget, GdkEventKey* event, gpointer data);
+static void on_chat_input_changed(GtkTextBuffer* buffer, gpointer data);
+static void adjust_input_height(MainWindow* win, GtkWidget* input_view);
 
 // UI创建函数声明
 static void create_toolbar(MainWindow* win);
@@ -622,24 +626,52 @@ static void create_chat_interface(MainWindow* win) {
     GtkTextBuffer* buffer = gtk_text_view_get_buffer(GTK_TEXT_VIEW(win->chat_history_view));
     gtk_text_buffer_set_text(buffer, "选择好友后，聊天历史将显示在这里。\n", -1);
     
-    // 输入区域容器（水平布局）
-    win->chat_input_container = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 5);
+    // 输入区域容器（垂直布局：输入框在上，按钮区域在下）
+    win->chat_input_container = gtk_box_new(GTK_ORIENTATION_VERTICAL, 5);
     gtk_box_pack_start(GTK_BOX(win->chat_container), win->chat_input_container, FALSE, FALSE, 0);
     
-    // 消息输入框
-    win->chat_input_entry = gtk_entry_new();
-    gtk_entry_set_placeholder_text(GTK_ENTRY(win->chat_input_entry), "输入消息...");
-    gtk_box_pack_start(GTK_BOX(win->chat_input_container), win->chat_input_entry, TRUE, TRUE, 0);
+    // 消息输入框滚动容器
+    win->chat_input_scroll = gtk_scrolled_window_new(NULL, NULL);
+    gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(win->chat_input_scroll),
+                                  GTK_POLICY_AUTOMATIC, GTK_POLICY_NEVER);
+    gtk_scrolled_window_set_min_content_height(GTK_SCROLLED_WINDOW(win->chat_input_scroll), 80);
+    gtk_scrolled_window_set_max_content_height(GTK_SCROLLED_WINDOW(win->chat_input_scroll), 200);
+    gtk_box_pack_start(GTK_BOX(win->chat_input_container), win->chat_input_scroll, TRUE, TRUE, 0);
+    
+    // 消息输入框（多行文本视图）
+    win->chat_input_view = gtk_text_view_new();
+    gtk_text_view_set_wrap_mode(GTK_TEXT_VIEW(win->chat_input_view), GTK_WRAP_WORD_CHAR);
+    gtk_text_view_set_editable(GTK_TEXT_VIEW(win->chat_input_view), TRUE);
+    gtk_text_view_set_cursor_visible(GTK_TEXT_VIEW(win->chat_input_view), TRUE);
+    gtk_container_add(GTK_CONTAINER(win->chat_input_scroll), win->chat_input_view);
+    
+    // 设置占位符文本（通过文本缓冲区实现）
+    GtkTextBuffer* input_buffer = gtk_text_view_get_buffer(GTK_TEXT_VIEW(win->chat_input_view));
+    gtk_text_buffer_set_text(input_buffer, "", -1);
+    
+    // 连接键盘事件（处理 Shift+Enter）
+    g_signal_connect(win->chat_input_view, "key-press-event", G_CALLBACK(on_chat_input_key_pressed), win);
+    
+    // 连接文本变化事件（自动调整高度）
+    g_signal_connect(input_buffer, "changed", G_CALLBACK(on_chat_input_changed), win);
+    
+    // 按钮区域（水平布局：发送按钮和上传按钮）
+    GtkWidget* chat_button_box = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 5);
+    gtk_box_pack_start(GTK_BOX(win->chat_input_container), chat_button_box, FALSE, FALSE, 0);
     
     // 发送按钮
     win->chat_send_button = gtk_button_new_with_label("发送");
-    gtk_box_pack_start(GTK_BOX(win->chat_input_container), win->chat_send_button, FALSE, FALSE, 0);
+    gtk_box_pack_start(GTK_BOX(chat_button_box), win->chat_send_button, TRUE, TRUE, 0);
+    
+    // 上传按钮
+    win->chat_upload_button = gtk_button_new_with_label("上传");
+    gtk_box_pack_start(GTK_BOX(chat_button_box), win->chat_upload_button, TRUE, TRUE, 0);
     
     // 连接发送按钮的回调函数
     g_signal_connect(win->chat_send_button, "clicked", G_CALLBACK(on_send_message_clicked), win);
     
-    // 连接输入框的回车键事件
-    g_signal_connect(win->chat_input_entry, "activate", G_CALLBACK(on_send_message_clicked), win);
+    // 连接上传按钮的回调函数（空壳）
+    g_signal_connect(win->chat_upload_button, "clicked", G_CALLBACK(on_upload_clicked), win);
 }
 
 /**
@@ -687,24 +719,52 @@ static void create_group_chat_interface(MainWindow* win) {
     GtkTextBuffer* buffer = gtk_text_view_get_buffer(GTK_TEXT_VIEW(win->group_chat_history_view));
     gtk_text_buffer_set_text(buffer, "选择群组后，群聊历史将显示在这里。\n", -1);
     
-    // 输入区域容器（水平布局）
-    win->group_chat_input_container = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 5);
+    // 输入区域容器（垂直布局：输入框在上，按钮区域在下）
+    win->group_chat_input_container = gtk_box_new(GTK_ORIENTATION_VERTICAL, 5);
     gtk_box_pack_start(GTK_BOX(win->group_chat_container), win->group_chat_input_container, FALSE, FALSE, 0);
     
-    // 消息输入框
-    win->group_chat_input_entry = gtk_entry_new();
-    gtk_entry_set_placeholder_text(GTK_ENTRY(win->group_chat_input_entry), "输入群聊消息...");
-    gtk_box_pack_start(GTK_BOX(win->group_chat_input_container), win->group_chat_input_entry, TRUE, TRUE, 0);
+    // 消息输入框滚动容器
+    win->group_chat_input_scroll = gtk_scrolled_window_new(NULL, NULL);
+    gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(win->group_chat_input_scroll),
+                                  GTK_POLICY_AUTOMATIC, GTK_POLICY_NEVER);
+    gtk_scrolled_window_set_min_content_height(GTK_SCROLLED_WINDOW(win->group_chat_input_scroll), 80);
+    gtk_scrolled_window_set_max_content_height(GTK_SCROLLED_WINDOW(win->group_chat_input_scroll), 200);
+    gtk_box_pack_start(GTK_BOX(win->group_chat_input_container), win->group_chat_input_scroll, TRUE, TRUE, 0);
+    
+    // 消息输入框（多行文本视图）
+    win->group_chat_input_view = gtk_text_view_new();
+    gtk_text_view_set_wrap_mode(GTK_TEXT_VIEW(win->group_chat_input_view), GTK_WRAP_WORD_CHAR);
+    gtk_text_view_set_editable(GTK_TEXT_VIEW(win->group_chat_input_view), TRUE);
+    gtk_text_view_set_cursor_visible(GTK_TEXT_VIEW(win->group_chat_input_view), TRUE);
+    gtk_container_add(GTK_CONTAINER(win->group_chat_input_scroll), win->group_chat_input_view);
+    
+    // 设置占位符文本（通过文本缓冲区实现）
+    GtkTextBuffer* group_input_buffer = gtk_text_view_get_buffer(GTK_TEXT_VIEW(win->group_chat_input_view));
+    gtk_text_buffer_set_text(group_input_buffer, "", -1);
+    
+    // 连接键盘事件（处理 Shift+Enter）
+    g_signal_connect(win->group_chat_input_view, "key-press-event", G_CALLBACK(on_chat_input_key_pressed), win);
+    
+    // 连接文本变化事件（自动调整高度）
+    g_signal_connect(group_input_buffer, "changed", G_CALLBACK(on_chat_input_changed), win);
+    
+    // 按钮区域（水平布局：发送按钮和上传按钮）
+    GtkWidget* group_chat_button_box = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 5);
+    gtk_box_pack_start(GTK_BOX(win->group_chat_input_container), group_chat_button_box, FALSE, FALSE, 0);
     
     // 发送按钮
     win->group_chat_send_button = gtk_button_new_with_label("发送");
-    gtk_box_pack_start(GTK_BOX(win->group_chat_input_container), win->group_chat_send_button, FALSE, FALSE, 0);
+    gtk_box_pack_start(GTK_BOX(group_chat_button_box), win->group_chat_send_button, TRUE, TRUE, 0);
+    
+    // 上传按钮
+    win->group_chat_upload_button = gtk_button_new_with_label("上传");
+    gtk_box_pack_start(GTK_BOX(group_chat_button_box), win->group_chat_upload_button, TRUE, TRUE, 0);
     
     // 连接发送按钮的回调函数（暂时使用相同的回调函数）
     g_signal_connect(win->group_chat_send_button, "clicked", G_CALLBACK(on_send_message_clicked), win);
     
-    // 连接输入框的回车键事件
-    g_signal_connect(win->group_chat_input_entry, "activate", G_CALLBACK(on_send_message_clicked), win);
+    // 连接上传按钮的回调函数（空壳）
+    g_signal_connect(win->group_chat_upload_button, "clicked", G_CALLBACK(on_upload_clicked), win);
 }
 
 /**
@@ -1663,24 +1723,57 @@ static void on_user_info_clicked(GtkWidget* widget, gpointer data) {
 
 /**
  * 回调函数：发送消息按钮点击
+/**
+ * 回调函数：发送消息按钮点击
  */
 static void on_send_message_clicked(GtkWidget* widget, gpointer data) {
     (void)widget; // 未使用参数
     MainWindow* win = (MainWindow*)data;
     
+    // 根据当前界面获取输入框
+    GtkTextView* input_view = NULL;
+    if (win->current_ui_state == UI_STATE_CHAT) {
+        input_view = GTK_TEXT_VIEW(win->chat_input_view);
+    } else if (win->current_ui_state == UI_STATE_GROUP_CHAT) {
+        input_view = GTK_TEXT_VIEW(win->group_chat_input_view);
+    }
+    
+    if (!input_view) {
+        main_window_update_status(win, "错误：未找到输入框");
+        return;
+    }
+    
     // 获取输入框文本
-    const gchar* message_text = gtk_entry_get_text(GTK_ENTRY(win->chat_input_entry));
+    GtkTextBuffer* input_buffer = gtk_text_view_get_buffer(input_view);
+    GtkTextIter start, end;
+    gtk_text_buffer_get_bounds(input_buffer, &start, &end);
+    gchar* message_text = gtk_text_buffer_get_text(input_buffer, &start, &end, FALSE);
     
     // 检查消息是否为空
     if (!message_text || g_strcmp0(message_text, "") == 0) {
         main_window_update_status(win, "消息不能为空");
+        g_free(message_text);
         return;
     }
     
-    printf("发送消息: %s\n", message_text);
+    printf("发送消息：%s\n", message_text);
     
     // 获取聊天历史缓冲区
-    GtkTextBuffer* buffer = gtk_text_view_get_buffer(GTK_TEXT_VIEW(win->chat_history_view));
+    GtkTextBuffer* history_buffer = NULL;
+    GtkTextView* history_view = NULL;
+    if (win->current_ui_state == UI_STATE_CHAT) {
+        history_view = GTK_TEXT_VIEW(win->chat_history_view);
+    } else if (win->current_ui_state == UI_STATE_GROUP_CHAT) {
+        history_view = GTK_TEXT_VIEW(win->group_chat_history_view);
+    }
+    
+    if (!history_view) {
+        main_window_update_status(win, "错误：未找到历史视图");
+        g_free(message_text);
+        return;
+    }
+    
+    history_buffer = gtk_text_view_get_buffer(history_view);
     
     // 获取当前时间
     GDateTime* now = g_date_time_new_now_local();
@@ -1689,26 +1782,29 @@ static void on_send_message_clicked(GtkWidget* widget, gpointer data) {
     
     // 在聊天历史中添加消息
     GtkTextIter iter;
-    gtk_text_buffer_get_end_iter(buffer, &iter);
+    gtk_text_buffer_get_end_iter(history_buffer, &iter);
     
     // 添加时间戳和消息
-    gchar* formatted_message = g_strdup_printf("%s 我: %s\n", time_str, message_text);
-    gtk_text_buffer_insert(buffer, &iter, formatted_message, -1);
+    gchar* formatted_message = g_strdup_printf("%s 我：%s\n", time_str, message_text);
+    gtk_text_buffer_insert(history_buffer, &iter, formatted_message, -1);
     
     // 清理
     g_free(time_str);
     g_free(formatted_message);
     
     // 清空输入框
-    gtk_entry_set_text(GTK_ENTRY(win->chat_input_entry), "");
+    gtk_text_buffer_set_text(input_buffer, "", -1);
     
     // 滚动到聊天历史底部
-    gtk_text_buffer_get_end_iter(buffer, &iter);
-    gtk_text_view_scroll_to_iter(GTK_TEXT_VIEW(win->chat_history_view), &iter, 0.0, FALSE, 0.0, 0.0);
+    gtk_text_buffer_get_end_iter(history_buffer, &iter);
+    gtk_text_view_scroll_to_iter(history_view, &iter, 0.0, FALSE, 0.0, 0.0);
     
     // 更新状态
-    main_window_update_status(win, "消息已添加到聊天历史");
+    main_window_update_status(win, "消息已发送到聊天历史");
+    
+    g_free(message_text);
 }
+
 
 /**
  * 回调函数：好友/群组管理按钮点击（已移除，保留函数定义但不再使用）
@@ -3743,4 +3839,119 @@ static gboolean on_periodic_refresh(MainWindow* win) {
     
     // 继续定时器
     return TRUE;
+}
+
+/**
+ * 回调函数：上传按钮点击（空壳实现）
+ */
+static void on_upload_clicked(GtkWidget* widget, gpointer data) {
+    (void)widget; // 未使用参数
+    MainWindow* win = (MainWindow*)data;
+    
+    printf("上传按钮点击（功能待实现）\n");
+    main_window_update_status(win, "上传功能开发中...");
+}
+
+/**
+ * 回调函数：聊天输入框键盘事件（处理 Shift+Enter 插入换行）
+ */
+static gboolean on_chat_input_key_pressed(GtkWidget* widget, GdkEventKey* event, gpointer data) {
+    (void)widget; // 未使用参数
+    MainWindow* win = (MainWindow*)data;
+    
+    // 检查是否是 Shift+Enter 组合
+    if (event->keyval == GDK_KEY_Return || event->keyval == GDK_KEY_KP_Enter) {
+        // 检查 Shift 键是否按下
+        if (event->state & GDK_SHIFT_MASK) {
+            // Shift+Enter：插入换行符，让默认行为处理
+            return FALSE;  // 继续传播事件，让 TextView 处理换行
+        } else {
+            // 单独按 Enter：发送消息
+            on_send_message_clicked(NULL, win);
+            return TRUE;  // 阻止事件继续传播
+        }
+    }
+    
+    return FALSE;  // 其他按键正常处理
+}
+
+/**
+ * 回调函数：聊天输入框文本变化事件（自动调整高度）
+ */
+static void on_chat_input_changed(GtkTextBuffer* buffer, gpointer data) {
+    MainWindow* win = (MainWindow*)data;
+    
+    // 根据当前界面获取输入框
+    GtkTextView* input_view = NULL;
+    if (win->current_ui_state == UI_STATE_CHAT) {
+        input_view = GTK_TEXT_VIEW(win->chat_input_view);
+    } else if (win->current_ui_state == UI_STATE_GROUP_CHAT) {
+        input_view = GTK_TEXT_VIEW(win->group_chat_input_view);
+    }
+    
+    if (!input_view) {
+        return;
+    }
+    
+    adjust_input_height(win, GTK_WIDGET(input_view));
+}
+
+/**
+ * 辅助函数：根据文本内容调整输入框高度
+ */
+static void adjust_input_height(MainWindow* win, GtkWidget* input_view) {
+    (void)win; // 未使用参数
+    
+    if (!input_view || !GTK_IS_TEXT_VIEW(input_view)) {
+        return;
+    }
+    
+    GtkTextBuffer* buffer = gtk_text_view_get_buffer(GTK_TEXT_VIEW(input_view));
+    GtkTextIter start, end;
+    
+    // 获取文本内容
+    gtk_text_buffer_get_bounds(buffer, &start, &end);
+    gchar* text = gtk_text_buffer_get_text(buffer, &start, &end, FALSE);
+    
+    if (!text) {
+        g_free(text);
+        return;
+    }
+    
+    // 计算行数
+    gint line_count = 1;
+    for (const gchar* p = text; *p != '\0'; p++) {
+        if (*p == '\n') {
+            line_count++;
+        }
+    }
+    
+    g_free(text);
+    
+    // 限制最大行数（最多 10 行）
+    if (line_count > 10) {
+        line_count = 10;
+    }
+    
+    // 最小 1 行，最大 10 行
+    if (line_count < 1) {
+        line_count = 1;
+    }
+    
+    // 计算目标高度（每行约 20 像素 + 边距）
+    gint target_height = line_count * 20 + 10;
+    
+    // 限制最小和最大高度
+    if (target_height < 40) {
+        target_height = 40;
+    }
+    if (target_height > 200) {
+        target_height = 200;
+    }
+    
+    // 获取滚动窗口并调整高度
+    GtkWidget* scroll_window = gtk_widget_get_parent(input_view);
+    if (scroll_window && GTK_IS_SCROLLED_WINDOW(scroll_window)) {
+        gtk_widget_set_size_request(scroll_window, -1, target_height);
+    }
 }

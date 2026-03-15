@@ -95,8 +95,10 @@ typedef struct {
     GtkWidget* chat_history_scroll;
     GtkWidget* chat_history_view;
     GtkWidget* chat_input_container;
-    GtkWidget* chat_input_entry;
+    GtkWidget* chat_input_view;         // 多行文本输入框
+    GtkWidget* chat_input_scroll;       // 输入框滚动容器
     GtkWidget* chat_send_button;
+    GtkWidget* chat_upload_button;      // 上传按钮
     GtkWidget* chat_friend_label;       // 显示当前聊天好友
     GtkWidget* audio_call_button;       // 聊天界面中的音频通话按钮
     GtkWidget* video_call_button;       // 聊天界面中的视频通话按钮
@@ -107,8 +109,10 @@ typedef struct {
     GtkWidget* group_chat_history_scroll;
     GtkWidget* group_chat_history_view;
     GtkWidget* group_chat_input_container;
-    GtkWidget* group_chat_input_entry;
+    GtkWidget* group_chat_input_view;   // 多行文本输入框
+    GtkWidget* group_chat_input_scroll; // 输入框滚动容器
     GtkWidget* group_chat_send_button;
+    GtkWidget* group_chat_upload_button; // 上传按钮
     
     // 状态栏（重新设计为水平布局）
     GtkWidget* status_bar;
