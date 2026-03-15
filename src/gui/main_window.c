@@ -55,6 +55,8 @@ static void on_delete_message(GtkMenuItem *menuitem, gpointer user_data);
 static void update_friend_list(MainWindow* win);
 static void friend_list_add(MainWindow* win, const char* name, const char* public_key, gboolean online);
 static gboolean update_friend_list_delayed(gpointer user_data);
+static void on_view_friend_info(GtkMenuItem *menuitem, gpointer user_data);
+static void show_friend_info_dialog(MainWindow* win);
 static gboolean on_friend_button_press(GtkWidget* widget, GdkEventButton* event, gpointer data);
 static void on_start_chat_from_menu(GtkWidget* widget, gpointer data);
 static void on_delete_friend_clicked(GtkWidget* widget, gpointer data);
@@ -1792,6 +1794,12 @@ static void create_friend_context_menu(MainWindow* win) {
                     G_CALLBACK(on_start_chat_from_menu), win);
     gtk_menu_shell_append(GTK_MENU_SHELL(win->friend_context_menu), win->start_chat_menu_item);
     
+    // 查看好友信息菜单项（空壳）
+    GtkWidget* view_info_item = gtk_menu_item_new_with_label("查看好友信息");
+    g_signal_connect(view_info_item, "activate", 
+                    G_CALLBACK(on_view_friend_info), win);
+    gtk_menu_shell_append(GTK_MENU_SHELL(win->friend_context_menu), view_info_item);
+    
     // 删除好友菜单项
     win->delete_friend_menu_item = gtk_menu_item_new_with_label("删除好友");
     g_signal_connect(win->delete_friend_menu_item, "activate", 
@@ -2915,9 +2923,46 @@ static void show_friend_request_detail(MainWindow* win, MessageRecord *msg) {
     gtk_label_set_xalign(GTK_LABEL(name_label), 0.0);
     gtk_grid_attach(GTK_GRID(grid), name_label, 0, 1, 1, 1);
     
-    // 名称值（可编辑，用户可以修改好友昵称）
+    // 名称值（可编辑，显示请求者的昵称或默认值）
     GtkWidget* name_entry = gtk_entry_new();
-    gtk_entry_set_placeholder_text(GTK_ENTRY(name_entry), "可选：给好友设置昵称");
+    
+    // 尝试获取请求者的昵称（如果已经是好友）
+    char current_nick[TOX_MAX_NAME_LENGTH] = "";
+    if (win->toxic_ctx) {
+        // 解析公钥
+        uint8_t public_key[TOX_PUBLIC_KEY_SIZE];
+        for (int i = 0; i < TOX_PUBLIC_KEY_SIZE; i++) {
+            unsigned int byte;
+            if (sscanf(&msg->sender[i*2], "%2x", &byte) == 1) {
+                public_key[i] = (uint8_t)byte;
+            }
+        }
+        
+        // 获取好友编号
+        Tox_Err_Friend_By_Public_Key err;
+        uint32_t friend_num = tox_friend_by_public_key(win->toxic_ctx->tox->tox, 
+                                                        public_key, &err);
+        if (err == TOX_ERR_FRIEND_BY_PUBLIC_KEY_OK) {
+            // 获取昵称
+            size_t nick_len = tox_friend_get_name_size(win->toxic_ctx->tox->tox, 
+                                                        friend_num, NULL);
+            if (nick_len > 0 && nick_len < TOX_MAX_NAME_LENGTH) {
+                Tox_Err_Friend_Query qerr;
+                tox_friend_get_name(win->toxic_ctx->tox->tox, friend_num, 
+                                    (uint8_t*)current_nick, &qerr);
+                current_nick[nick_len] = '\0';
+            }
+        }
+    }
+    
+    // 设置默认值（如果有昵称则显示，否则显示占位符）
+    if (current_nick[0] != '\0') {
+        gtk_entry_set_text(GTK_ENTRY(name_entry), current_nick);
+    } else {
+        gtk_entry_set_placeholder_text(GTK_ENTRY(name_entry), 
+                                        "可选：给好友设置昵称");
+    }
+    
     gtk_grid_attach(GTK_GRID(grid), name_entry, 1, 1, 1, 1);
     
     // 消息标签
@@ -3077,4 +3122,93 @@ static void friend_list_add(MainWindow* win, const char* name, const char* publi
                         1, name[0] ? name : public_key,
                         2, online ? "在线" : "离线",
                         -1);
+}
+
+/* ============ 好友信息空壳功能 ============ */
+
+/**
+ * 查看好友信息菜单回调（空壳）
+ */
+static void on_view_friend_info(GtkMenuItem *menuitem, gpointer user_data) {
+    (void)menuitem;
+    MainWindow* win = (MainWindow*)user_data;
+    
+    // TODO: 获取选中的好友
+    // 暂时显示空壳弹窗
+    show_friend_info_dialog(win);
+}
+
+/**
+ * 显示好友信息对话框（空壳）
+ * 
+ * 类似本用户信息弹窗，但只有昵称可编辑，其他只读
+ */
+static void show_friend_info_dialog(MainWindow* win) {
+    if (!win) return;
+    
+    GtkWidget* dialog = gtk_dialog_new_with_buttons(
+        "好友信息",
+        GTK_WINDOW(win->window),
+        GTK_DIALOG_MODAL,
+        "关闭", GTK_RESPONSE_CLOSE,
+        NULL
+    );
+    
+    GtkWidget* content = gtk_dialog_get_content_area(GTK_DIALOG(dialog));
+    gtk_container_set_border_width(GTK_CONTAINER(content), 10);
+    
+    GtkWidget* grid = gtk_grid_new();
+    gtk_grid_set_row_spacing(GTK_GRID(grid), 10);
+    gtk_grid_set_column_spacing(GTK_GRID(grid), 10);
+    
+    // 昵称（可编辑）
+    GtkWidget* nick_label = gtk_label_new("昵称:");
+    gtk_label_set_xalign(GTK_LABEL(nick_label), 0.0);
+    gtk_grid_attach(GTK_GRID(grid), nick_label, 0, 0, 1, 1);
+    
+    GtkWidget* nick_entry = gtk_entry_new();
+    gtk_entry_set_placeholder_text(GTK_ENTRY(nick_entry), "好友昵称（可编辑）");
+    gtk_grid_attach(GTK_GRID(grid), nick_entry, 1, 0, 1, 1);
+    
+    // 公钥（只读）
+    GtkWidget* pk_label = gtk_label_new("公钥:");
+    gtk_label_set_xalign(GTK_LABEL(pk_label), 0.0);
+    gtk_grid_attach(GTK_GRID(grid), pk_label, 0, 1, 1, 1);
+    
+    GtkWidget* pk_entry = gtk_entry_new();
+    gtk_editable_set_editable(GTK_EDITABLE(pk_entry), FALSE);
+    gtk_grid_attach(GTK_GRID(grid), pk_entry, 1, 1, 1, 1);
+    
+    // Tox ID（只读）
+    GtkWidget* id_label = gtk_label_new("Tox ID:");
+    gtk_label_set_xalign(GTK_LABEL(id_label), 0.0);
+    gtk_grid_attach(GTK_GRID(grid), id_label, 0, 2, 1, 1);
+    
+    GtkWidget* id_entry = gtk_entry_new();
+    gtk_editable_set_editable(GTK_EDITABLE(id_entry), FALSE);
+    gtk_grid_attach(GTK_GRID(grid), id_entry, 1, 2, 1, 1);
+    
+    // 状态消息（只读）
+    GtkWidget* status_label = gtk_label_new("状态消息:");
+    gtk_label_set_xalign(GTK_LABEL(status_label), 0.0);
+    gtk_grid_attach(GTK_GRID(grid), status_label, 0, 3, 1, 1);
+    
+    GtkWidget* status_entry = gtk_entry_new();
+    gtk_editable_set_editable(GTK_EDITABLE(status_entry), FALSE);
+    gtk_grid_attach(GTK_GRID(grid), status_entry, 1, 3, 1, 1);
+    
+    // 在线状态（只读）
+    GtkWidget* online_label = gtk_label_new("在线状态:");
+    gtk_label_set_xalign(GTK_LABEL(online_label), 0.0);
+    gtk_grid_attach(GTK_GRID(grid), online_label, 0, 4, 1, 1);
+    
+    GtkWidget* online_entry = gtk_entry_new();
+    gtk_editable_set_editable(GTK_EDITABLE(online_entry), FALSE);
+    gtk_grid_attach(GTK_GRID(grid), online_entry, 1, 4, 1, 1);
+    
+    gtk_container_add(GTK_CONTAINER(content), grid);
+    gtk_widget_show_all(dialog);
+    
+    gtk_dialog_run(GTK_DIALOG(dialog));
+    gtk_widget_destroy(dialog);
 }
