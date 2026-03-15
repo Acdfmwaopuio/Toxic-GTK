@@ -33,6 +33,11 @@ static void on_send_message_clicked(GtkWidget* widget, gpointer data);
 static void on_add_friend_clicked(GtkWidget* widget, gpointer data);
 static void on_add_group_clicked(GtkWidget* widget, gpointer data);
 static void on_friend_selected(GtkTreeView* tree_view, GtkTreePath* path, GtkTreeViewColumn* column, gpointer data);
+static void on_friend_request_received(ToxicIntegration *ctx, 
+                                        const char *public_key_hex,
+                                        const char *message,
+                                        void *user_data);
+static gboolean show_friend_request_notification(gpointer user_data);
 static gboolean on_friend_button_press(GtkWidget* widget, GdkEventButton* event, gpointer data);
 static void on_start_chat_from_menu(GtkWidget* widget, gpointer data);
 static void on_delete_friend_clicked(GtkWidget* widget, gpointer data);
@@ -1345,6 +1350,11 @@ void main_window_show(MainWindow* win) {
             if (win->toxic_ctx) {
                 printf("✅ libtoxic 集成初始化成功\n");
                 printf("📡 Tox ID: %s\n", toxic_integration_get_id(win->toxic_ctx));
+                
+                // 注册好友请求回调
+                toxic_integration_on_friend_request(win->toxic_ctx, 
+                                                     on_friend_request_received,
+                                                     win);
             } else {
                 fprintf(stderr, "❌ libtoxic 集成初始化失败\n");
             }
@@ -2537,4 +2547,81 @@ static void save_datafile_clicked(GtkWidget* widget, gpointer data) {
         gtk_label_set_text(GTK_LABEL(datafile_status_label), "❌ 不支持 libtoxic");
     }
 #endif
+}
+
+/**
+ * 回调函数：收到好友请求
+ */
+static void on_friend_request_received(ToxicIntegration *ctx, 
+                                        const char *public_key_hex,
+                                        const char *message,
+                                        void *user_data) {
+    (void)ctx;
+    MainWindow* win = (MainWindow*)user_data;
+    
+    printf("📬 收到好友请求：%s - %s\n", public_key_hex, message);
+    
+    // 在主线程中显示通知（使用 g_idle_add）
+    g_idle_add((GSourceFunc)show_friend_request_notification, win);
+}
+
+/**
+ * 显示好友请求通知对话框
+ */
+static gboolean show_friend_request_notification(gpointer user_data) {
+    MainWindow* win = (MainWindow*)user_data;
+    
+    if (!win || !win->toxic_ctx) {
+        return G_SOURCE_REMOVE;
+    }
+    
+    // 获取所有待处理的请求
+    int count;
+    ToxicFriendRequestInfo *requests = toxic_integration_get_friend_requests(win->toxic_ctx, &count);
+    
+    if (!requests || count == 0) {
+        if (requests) g_free(requests);
+        return G_SOURCE_REMOVE;
+    }
+    
+    // 为每个请求显示对话框
+    for (int i = 0; i < count; i++) {
+        GtkWidget* dialog = gtk_dialog_new_with_buttons(
+            "收到好友请求",
+            GTK_WINDOW(win->window),
+            GTK_DIALOG_MODAL,
+            "接受", GTK_RESPONSE_ACCEPT,
+            "拒绝", GTK_RESPONSE_REJECT,
+            NULL
+        );
+        
+        // 显示信息
+        char msg[1024];
+        snprintf(msg, sizeof(msg), 
+                 "公钥：%.32s...\n消息：%s", 
+                 requests[i].public_key_hex, 
+                 requests[i].message[0] ? requests[i].message : "(无消息)");
+        
+        GtkWidget* label = gtk_label_new(msg);
+        gtk_label_set_selectable(GTK_LABEL(label), TRUE);
+        
+        GtkWidget* content = gtk_dialog_get_content_area(GTK_DIALOG(dialog));
+        gtk_box_pack_start(GTK_BOX(content), label, FALSE, FALSE, 10);
+        
+        gtk_widget_show_all(dialog);
+        
+        int response = gtk_dialog_run(GTK_DIALOG(dialog));
+        if (response == GTK_RESPONSE_ACCEPT) {
+            toxic_integration_accept_friend(win->toxic_ctx, requests[i].public_key_hex);
+            printf("✅ 已接受好友请求\n");
+        } else {
+            toxic_integration_reject_friend(win->toxic_ctx, requests[i].public_key_hex);
+            printf("❌ 已拒绝好友请求\n");
+        }
+        
+        gtk_widget_destroy(dialog);
+    }
+    
+    g_free(requests);
+    return G_SOURCE_REMOVE;
 }
