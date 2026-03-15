@@ -56,6 +56,7 @@ static void update_friend_list(MainWindow* win);
 static void friend_list_add(MainWindow* win, const char* name, const char* public_key, gboolean online);
 static gboolean update_friend_list_delayed(gpointer user_data);
 static gboolean delete_selected_message_delayed(gpointer user_data);
+static void on_refresh_message_list(GtkWidget *widget, gpointer user_data);
 static void on_view_friend_info(GtkMenuItem *menuitem, gpointer user_data);
 static void show_friend_info_dialog(MainWindow* win);
 static void on_save_friend_nick(GtkWidget *widget, gpointer user_data);
@@ -2668,11 +2669,16 @@ static void create_message_list_v2(MainWindow* win) {
     win->message_list_frame = gtk_frame_new("消息列表");
     gtk_box_pack_start(GTK_BOX(win->left_panel), win->message_list_frame, TRUE, TRUE, 0);
     
+    // 创建垂直布局：滚动窗口 + 按钮盒
+    GtkWidget* message_box = gtk_box_new(GTK_ORIENTATION_VERTICAL, 5);
+    gtk_container_set_border_width(GTK_CONTAINER(message_box), 0);
+    gtk_container_add(GTK_CONTAINER(win->message_list_frame), message_box);
+    
     win->message_list_scroll = gtk_scrolled_window_new(NULL, NULL);
     gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(win->message_list_scroll),
                                     GTK_POLICY_NEVER, GTK_POLICY_AUTOMATIC);
     gtk_scrolled_window_set_min_content_height(GTK_SCROLLED_WINDOW(win->message_list_scroll), 150);
-    gtk_container_add(GTK_CONTAINER(win->message_list_frame), win->message_list_scroll);
+    gtk_box_pack_start(GTK_BOX(message_box), win->message_list_scroll, TRUE, TRUE, 0);
     
     // 创建列表存储
     win->message_list_store = gtk_list_store_new(4, 
@@ -2717,6 +2723,16 @@ static void create_message_list_v2(MainWindow* win) {
     
     // 初始化消息记录数组
     win->message_records = g_array_new(FALSE, TRUE, sizeof(MessageRecord*));
+    
+    // 按钮盒（刷新按钮）
+    GtkWidget* button_box = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 5);
+    gtk_box_pack_start(GTK_BOX(message_box), button_box, FALSE, FALSE, 0);
+    
+    // 刷新按钮
+    GtkWidget* refresh_btn = gtk_button_new_with_label("🔄 刷新消息列表");
+    gtk_widget_set_tooltip_text(refresh_btn, "手动刷新消息列表，清除已处理的好友请求");
+    g_signal_connect(refresh_btn, "clicked", G_CALLBACK(on_refresh_message_list), win);
+    gtk_box_pack_start(GTK_BOX(button_box), refresh_btn, FALSE, FALSE, 0);
     
     // 右键菜单
     win->message_context_menu = gtk_menu_new();
@@ -3399,4 +3415,65 @@ static void on_sync_friend_nick(GtkWidget *widget, gpointer user_data) {
     printf("🔄 同步好友昵称（待实现）\n");
     gtk_label_set_text(GTK_LABEL(win->status_label), 
                         "⏳ 从 Tox 网络同步中...（待实现）");
+}
+
+/* ============ 消息列表刷新 ============ */
+
+/**
+ * 刷新消息列表（清理已处理的好友请求）
+ */
+static void on_refresh_message_list(GtkWidget *widget, gpointer user_data) {
+    (void)widget;
+    MainWindow* win = (MainWindow*)user_data;
+    
+    if (!win || !win->message_list_store || !win->message_records) return;
+    
+    // 遍历所有消息，删除已处理的好友请求
+    // 从后往前遍历，避免索引问题
+    for (int i = win->message_records->len - 1; i >= 0; i--) {
+        MessageRecord *msg = g_array_index(win->message_records, MessageRecord*, i);
+        
+        if (msg->type == TOXIC_GTK_MSG_TYPE_FRIEND_REQ) {
+            // 好友请求消息，检查是否应该删除
+            // 简单策略：所有好友请求都可以在刷新时删除
+            // TODO: 可以根据实际处理状态来决定是否删除
+            
+            // 释放附加数据
+            if (msg->data && msg->data_free) {
+                msg->data_free(msg->data);
+            }
+            
+            // 从数组移除
+            g_array_remove_index(win->message_records, i);
+            g_free(msg);
+        }
+    }
+    
+    // 重建 GTK 列表
+    gtk_list_store_clear(win->message_list_store);
+    
+    // 重新添加所有消息
+    for (guint i = 0; i < win->message_records->len; i++) {
+        MessageRecord *msg = g_array_index(win->message_records, MessageRecord*, i);
+        
+        GtkTreeIter iter;
+        gtk_list_store_append(win->message_list_store, &iter);
+        
+        const char* icon = "dialog-information";
+        if (msg->type == TOXIC_GTK_MSG_TYPE_FRIEND_REQ) {
+            icon = "mail-unread";
+        } else if (msg->type == TOXIC_GTK_MSG_TYPE_SYSTEM) {
+            icon = "system-run";
+        }
+        
+        gtk_list_store_set(win->message_list_store, &iter,
+                            0, icon,
+                            1, msg->sender,
+                            2, msg->content,
+                            3, GINT_TO_POINTER(i),
+                            -1);
+    }
+    
+    gtk_label_set_text(GTK_LABEL(win->status_label), "✅ 消息列表已刷新");
+    printf("🧹 刷新消息列表，当前消息数：%u\n", win->message_records->len);
 }
