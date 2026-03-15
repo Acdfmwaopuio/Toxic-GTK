@@ -2746,12 +2746,6 @@ static void create_message_list_v2(MainWindow* win) {
     // 初始化消息记录数组
     win->message_records = g_array_new(FALSE, TRUE, sizeof(MessageRecord*));
     
-    // 刷新按钮（样式参照添加好友/群组按钮）
-    GtkWidget* refresh_btn = gtk_button_new_with_label("🔄 刷新消息列表");
-    gtk_widget_set_tooltip_text(refresh_btn, "手动刷新消息列表，清除已处理的好友请求");
-    g_signal_connect(refresh_btn, "clicked", G_CALLBACK(on_refresh_message_list), win);
-    gtk_box_pack_start(GTK_BOX(win->left_panel), refresh_btn, FALSE, FALSE, 5);
-    
     // 右键菜单
     win->message_context_menu = gtk_menu_new();
     
@@ -3151,6 +3145,16 @@ static void on_delete_message(GtkMenuItem *menuitem, gpointer user_data) {
 static void update_friend_list(MainWindow* win) {
     if (!win || !win->toxic_ctx || !win->friend_list_view) return;
     
+    // 保存当前选中的好友公钥（避免刷新后丢失选择状态）
+    gchar* selected_public_key = NULL;
+    GtkTreeSelection* selection = gtk_tree_view_get_selection(GTK_TREE_VIEW(win->friend_list_view));
+    GtkTreeModel *model;
+    GtkTreeIter iter;
+    
+    if (gtk_tree_selection_get_selected(selection, &model, &iter)) {
+        gtk_tree_model_get(model, &iter, 3, &selected_public_key, -1);  // 第 4 列是公钥
+    }
+    
     GtkListStore *store = GTK_LIST_STORE(gtk_tree_view_get_model(GTK_TREE_VIEW(win->friend_list_view)));
     gtk_list_store_clear(store);
     
@@ -3172,6 +3176,25 @@ static void update_friend_list(MainWindow* win) {
     }
     
     toxic_integration_friends_free(friends);
+    
+    // 恢复选择状态
+    if (selected_public_key) {
+        GtkTreeModel *model = GTK_TREE_MODEL(store);
+        GtkTreeIter iter;
+        if (gtk_tree_model_get_iter_first(model, &iter)) {
+            do {
+                gchar* pk;
+                gtk_tree_model_get(model, &iter, 3, &pk, -1);
+                if (pk && strcmp(pk, selected_public_key) == 0) {
+                    gtk_tree_selection_select_iter(selection, &iter);
+                    g_free(pk);
+                    break;
+                }
+                g_free(pk);
+            } while (gtk_tree_model_iter_next(model, &iter));
+        }
+        g_free(selected_public_key);
+    }
     
     printf("👥 好友列表已更新：%d 个好友\n", count);
 }
@@ -3663,20 +3686,20 @@ static gboolean on_periodic_refresh(MainWindow* win) {
         // 1. 刷新好友列表（更新在线状态）
         if (win->friend_list_view) {
             update_friend_list(win);
-            printf("🔄 定时刷新：好友列表\n");
         }
         
         // 2. 刷新群组列表
         if (win->group_list_view) {
             // TODO: 实现群组列表刷新
-            printf("🔄 定时刷新：群组列表\n");
         }
         
         // 3. 刷新消息列表（如果有新消息）
         if (win->message_list_view && win->message_records) {
             // 消息列表由回调函数自动更新，这里可以做清理工作
-            printf("🔄 定时刷新：消息列表\n");
         }
+        
+        // 统一日志输出
+        printf("🔄 定时刷新：好友、群组、消息列表\n");
         
         // 更新好友数量显示（通过状态栏）
         main_window_update_friend_count(win, win->friend_count);
