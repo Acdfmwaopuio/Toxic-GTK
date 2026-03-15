@@ -54,6 +54,7 @@ static void on_reject_friend_request(GtkMenuItem *menuitem, gpointer user_data);
 static void on_delete_message(GtkMenuItem *menuitem, gpointer user_data);
 static void update_friend_list(MainWindow* win);
 static void friend_list_add(MainWindow* win, const char* name, const char* public_key, gboolean online);
+static gboolean update_friend_list_delayed(gpointer user_data);
 static gboolean on_friend_button_press(GtkWidget* widget, GdkEventButton* event, gpointer data);
 static void on_start_chat_from_menu(GtkWidget* widget, gpointer data);
 static void on_delete_friend_clicked(GtkWidget* widget, gpointer data);
@@ -2909,10 +2910,20 @@ static void show_friend_request_detail(MainWindow* win, MessageRecord *msg) {
     gtk_editable_set_editable(GTK_EDITABLE(pk_entry), FALSE);
     gtk_grid_attach(GTK_GRID(grid), pk_entry, 1, 0, 1, 1);
     
+    // 名称标签
+    GtkWidget* name_label = gtk_label_new("昵称:");
+    gtk_label_set_xalign(GTK_LABEL(name_label), 0.0);
+    gtk_grid_attach(GTK_GRID(grid), name_label, 0, 1, 1, 1);
+    
+    // 名称值（可编辑，用户可以修改好友昵称）
+    GtkWidget* name_entry = gtk_entry_new();
+    gtk_entry_set_placeholder_text(GTK_ENTRY(name_entry), "可选：给好友设置昵称");
+    gtk_grid_attach(GTK_GRID(grid), name_entry, 1, 1, 1, 1);
+    
     // 消息标签
     GtkWidget* msg_label = gtk_label_new("消息:");
     gtk_label_set_xalign(GTK_LABEL(msg_label), 0.0);
-    gtk_grid_attach(GTK_GRID(grid), msg_label, 0, 1, 1, 1);
+    gtk_grid_attach(GTK_GRID(grid), msg_label, 0, 2, 1, 1);
     
     // 消息内容
     GtkWidget* msg_text = gtk_text_view_new();
@@ -2924,7 +2935,7 @@ static void show_friend_request_detail(MainWindow* win, MessageRecord *msg) {
     GtkWidget* msg_scroll = gtk_scrolled_window_new(NULL, NULL);
     gtk_scrolled_window_set_min_content_height(GTK_SCROLLED_WINDOW(msg_scroll), 80);
     gtk_container_add(GTK_CONTAINER(msg_scroll), msg_text);
-    gtk_grid_attach(GTK_GRID(grid), msg_scroll, 0, 2, 2, 1);
+    gtk_grid_attach(GTK_GRID(grid), msg_scroll, 0, 3, 2, 1);
     
     gtk_container_add(GTK_CONTAINER(content), grid);
     gtk_widget_show_all(dialog);
@@ -2934,6 +2945,9 @@ static void show_friend_request_detail(MainWindow* win, MessageRecord *msg) {
         if (win->toxic_ctx) {
             toxic_integration_accept_friend(win->toxic_ctx, msg->sender);
             gtk_label_set_text(GTK_LABEL(win->status_label), "✅ 已接受好友请求");
+            
+            // 延迟更新好友列表
+            g_timeout_add(500, (GSourceFunc)update_friend_list_delayed, win);
         }
     } else if (response == GTK_RESPONSE_REJECT) {
         if (win->toxic_ctx) {
@@ -2964,15 +2978,31 @@ static void on_accept_friend_request(GtkMenuItem *menuitem, gpointer user_data) 
     
     MessageRecord *msg = message_list_get_selected(win);
     if (msg && msg->type == TOXIC_GTK_MSG_TYPE_FRIEND_REQ && win->toxic_ctx) {
-        toxic_integration_accept_friend(win->toxic_ctx, msg->sender);
-        gtk_label_set_text(GTK_LABEL(win->status_label), "✅ 已接受好友请求");
+        int ret = toxic_integration_accept_friend(win->toxic_ctx, msg->sender);
         
-        // 更新好友列表
-        update_friend_list(win);
-        
-        // 删除消息
-        message_list_delete_selected(win);
+        if (ret == 0) {
+            gtk_label_set_text(GTK_LABEL(win->status_label), "✅ 已接受好友请求");
+            
+            // 删除消息
+            message_list_delete_selected(win);
+            
+            // 延迟更新好友列表（等待 Tox 完成添加）
+            g_timeout_add(500, (GSourceFunc)update_friend_list_delayed, win);
+        } else {
+            gtk_label_set_text(GTK_LABEL(win->status_label), "❌ 接受失败");
+        }
     }
+}
+
+/**
+ * 延迟更新好友列表的回调
+ */
+static gboolean update_friend_list_delayed(gpointer user_data) {
+    MainWindow* win = (MainWindow*)user_data;
+    if (win && win->toxic_ctx) {
+        update_friend_list(win);
+    }
+    return G_SOURCE_REMOVE;
 }
 
 /**
