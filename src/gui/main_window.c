@@ -2193,11 +2193,6 @@ static void create_message_context_menu(MainWindow* win) {
     // 创建菜单
     win->message_context_menu = gtk_menu_new();
     
-    // 转到对应聊天菜单项
-    win->goto_chat_menu_item = gtk_menu_item_new_with_label("转到对应聊天");
-    g_signal_connect(win->goto_chat_menu_item, "activate", 
-                    G_CALLBACK(on_goto_chat_clicked), win);
-    gtk_menu_shell_append(GTK_MENU_SHELL(win->message_context_menu), win->goto_chat_menu_item);
     
     // 删除本信息菜单项
     win->delete_message_menu_item = gtk_menu_item_new_with_label("删除本信息");
@@ -2713,9 +2708,6 @@ static void create_message_list_v2(MainWindow* win) {
     // 右键菜单
     win->message_context_menu = gtk_menu_new();
     
-    win->goto_chat_menu_item = gtk_menu_item_new_with_label("查看消息");
-    gtk_menu_shell_append(GTK_MENU_SHELL(win->message_context_menu), win->goto_chat_menu_item);
-    
     GtkWidget* accept_req_item = gtk_menu_item_new_with_label("接受好友请求");
     gtk_menu_shell_append(GTK_MENU_SHELL(win->message_context_menu), accept_req_item);
     g_signal_connect(accept_req_item, "activate", G_CALLBACK(on_accept_friend_request), win);
@@ -2975,6 +2967,9 @@ static void on_accept_friend_request(GtkMenuItem *menuitem, gpointer user_data) 
         toxic_integration_accept_friend(win->toxic_ctx, msg->sender);
         gtk_label_set_text(GTK_LABEL(win->status_label), "✅ 已接受好友请求");
         
+        // 更新好友列表
+        update_friend_list(win);
+        
         // 删除消息
         message_list_delete_selected(win);
     }
@@ -3019,15 +3014,22 @@ static void update_friend_list(MainWindow* win) {
     gtk_list_store_clear(store);
     
     // 获取好友列表
-    // TODO: 实现 toxic_integration_get_friends API
-    // 暂时显示示例数据
-    GtkTreeIter iter;
-    gtk_list_store_append(store, &iter);
-    gtk_list_store_set(store, &iter,
-                        0, "network-wired",  // 在线图标
-                        1, "示例好友",
-                        2, "在线",
-                        -1);
+    int count;
+    ToxicFriendInfo *friends = toxic_integration_get_friends(win->toxic_ctx, &count);
+    
+    if (!friends || count == 0) {
+        if (friends) toxic_integration_friends_free(friends);
+        return;
+    }
+    
+    // 添加好友到列表
+    for (int i = 0; i < count; i++) {
+        friend_list_add(win, friends[i].name, friends[i].public_key_hex, friends[i].online);
+    }
+    
+    toxic_integration_friends_free(friends);
+    
+    printf("👥 好友列表已更新：%d 个好友\n", count);
 }
 
 /**

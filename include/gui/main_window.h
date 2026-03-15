@@ -69,7 +69,6 @@ typedef struct {
     
     // 消息列表右键菜单
     GtkWidget* message_context_menu;
-    GtkWidget* goto_chat_menu_item;
     GtkWidget* delete_message_menu_item;
     GtkWidget* accept_req_item;
     GtkWidget* reject_req_item;

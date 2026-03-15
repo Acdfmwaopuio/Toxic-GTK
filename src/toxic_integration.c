@@ -388,3 +388,47 @@ ToxicFriendRequestInfo* toxic_integration_get_friend_requests(ToxicIntegration *
     
     return result;
 }
+
+/* ============ 好友列表 API ============ */
+
+ToxicFriendInfo* toxic_integration_get_friends(ToxicIntegration *ctx, int *count) {
+    if (!ctx || !ctx->tox || !count) {
+        return NULL;
+    }
+    
+    size_t lib_count;
+    FriendInfo *lib_friends = toxic_friend_get_info_list(ctx->tox, &lib_count);
+    
+    if (!lib_friends || lib_count == 0) {
+        *count = 0;
+        return NULL;
+    }
+    
+    // 转换为 GTK 友好的格式
+    ToxicFriendInfo *friends = g_new(ToxicFriendInfo, lib_count);
+    
+    for (size_t i = 0; i < lib_count; i++) {
+        friends[i].friend_number = lib_friends[i].friend_number;
+        
+        // 公钥转十六进制
+        for (int j = 0; j < TOX_PUBLIC_KEY_SIZE; j++) {
+            sprintf(&friends[i].public_key_hex[j*2], "%02X", lib_friends[i].public_key[j]);
+        }
+        
+        strncpy(friends[i].name, lib_friends[i].name, sizeof(friends[i].name));
+        strncpy(friends[i].status_message, lib_friends[i].status_message, sizeof(friends[i].status_message));
+        friends[i].online = lib_friends[i].online;
+        friends[i].connection_status = lib_friends[i].connection_status;
+    }
+    
+    toxic_friend_list_free(lib_friends);
+    *count = (int)lib_count;
+    
+    return friends;
+}
+
+void toxic_integration_friends_free(ToxicFriendInfo *friends) {
+    if (friends) {
+        g_free(friends);
+    }
+}

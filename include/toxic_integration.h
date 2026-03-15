@@ -131,3 +131,18 @@ typedef struct {
 
 ToxicFriendRequestInfo* toxic_integration_get_friend_requests(ToxicIntegration *ctx, 
                                                                int *count);
+
+/**
+ * 获取好友列表
+ */
+typedef struct {
+    uint32_t friend_number;
+    char public_key_hex[128];
+    char name[TOX_MAX_NAME_LENGTH];
+    char status_message[TOX_MAX_STATUS_MESSAGE_LENGTH];
+    gboolean online;
+    int connection_status;
+} ToxicFriendInfo;
+
+ToxicFriendInfo* toxic_integration_get_friends(ToxicIntegration *ctx, int *count);
+void toxic_integration_friends_free(ToxicFriendInfo *friends);
