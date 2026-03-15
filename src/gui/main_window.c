@@ -1873,50 +1873,57 @@ static void on_start_chat_from_menu(GtkWidget* widget, gpointer data) {
  * 回调函数：删除好友（显示确认对话框）
  */
 static void on_delete_friend_clicked(GtkWidget* widget, gpointer data) {
-    (void)widget; // 未使用参数
+    (void)widget;
     MainWindow* win = (MainWindow*)data;
     
-    // 获取当前选中的好友
     GtkTreeSelection* selection = gtk_tree_view_get_selection(GTK_TREE_VIEW(win->friend_list_view));
     GtkTreeModel* model;
     GtkTreeIter iter;
     
     if (gtk_tree_selection_get_selected(selection, &model, &iter)) {
-        // 获取好友名称
-        gchar* friend_name = NULL;
-        gtk_tree_model_get(model, &iter, 1, &friend_name, -1);
+        gchar *friend_name = NULL, *public_key = NULL;
+        gtk_tree_model_get(model, &iter, 1, &friend_name, 3, &public_key, -1);
         
-        if (friend_name) {
-            printf("尝试删除好友: %s\n", friend_name);
-            
-            // 创建确认对话框
+        if (friend_name && public_key && win->toxic_ctx && win->toxic_ctx->tox) {
             GtkWidget* dialog = gtk_message_dialog_new(
-                GTK_WINDOW(win->window),
-                GTK_DIALOG_MODAL | GTK_DIALOG_DESTROY_WITH_PARENT,
-                GTK_MESSAGE_QUESTION,
-                GTK_BUTTONS_YES_NO,
-                "确认删除好友 '%s'?\n\n此操作不可撤销。",
-                friend_name
-            );
+                GTK_WINDOW(win->window), GTK_DIALOG_MODAL,
+                GTK_MESSAGE_QUESTION, GTK_BUTTONS_YES_NO,
+                "确认删除好友 '%s'?", friend_name);
             
-            gtk_window_set_title(GTK_WINDOW(dialog), "确认删除好友");
-            
-            // 运行对话框
             gint response = gtk_dialog_run(GTK_DIALOG(dialog));
+            gtk_widget_destroy(dialog);
             
             if (response == GTK_RESPONSE_YES) {
-                printf("确认删除好友: %s\n", friend_name);
-                main_window_update_status(win, "好友删除功能尚未实现");
-                // 这里可以添加实际的删除逻辑
-            } else {
-                printf("取消删除好友: %s\n", friend_name);
+                uint8_t pk[TOX_PUBLIC_KEY_SIZE];
+                for (int i = 0; i < TOX_PUBLIC_KEY_SIZE; i++) {
+                    unsigned int byte;
+                    if (sscanf(&public_key[i*2], "%2x", &byte) == 1)
+                        pk[i] = (uint8_t)byte;
+                }
+                
+                Tox_Err_Friend_By_Public_Key err;
+                uint32_t friend_num = tox_friend_by_public_key(win->toxic_ctx->tox->tox, pk, &err);
+                
+                if (err == TOX_ERR_FRIEND_BY_PUBLIC_KEY_OK) {
+                    Tox_Err_Friend_Delete del_err;
+                    if (tox_friend_delete(win->toxic_ctx->tox->tox, friend_num, &del_err)) {
+                        gtk_list_store_remove(GTK_LIST_STORE(model), &iter);
+                        gtk_label_set_text(GTK_LABEL(win->status_label), "✅ 已删除好友");
+                        update_friend_list(win);
+                    } else {
+                        gtk_label_set_text(GTK_LABEL(win->status_label), "❌ 删除失败");
+                    }
+                } else {
+                    gtk_label_set_text(GTK_LABEL(win->status_label), "❌ 未找到好友");
+                }
             }
-            
-            gtk_widget_destroy(dialog);
-            g_free(friend_name);
         }
+        
+        if (friend_name) g_free(friend_name);
+        if (public_key) g_free(public_key);
     }
 }
+
 
 /**
  * 回调函数：添加好友按钮点击
