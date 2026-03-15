@@ -38,6 +38,22 @@ static void on_friend_request_received(ToxicIntegration *ctx,
                                         const char *message,
                                         void *user_data);
 static gboolean show_friend_request_notification(gpointer user_data);
+static void create_message_list_v2(MainWindow* win);
+static void message_list_add(MainWindow* win, ToxicGtkMsgType type, 
+                              const char* sender, const char* content,
+                              gpointer data, GDestroyNotify data_free);
+static MessageRecord* message_list_get_selected(MainWindow* win);
+static void message_list_delete_selected(MainWindow* win);
+static gboolean on_message_list_right_click(GtkWidget *widget, GdkEventButton *event, gpointer user_data);
+static void on_message_double_click(GtkTreeView *tree_view, GtkTreePath *path, 
+                                     GtkTreeViewColumn *column, gpointer user_data);
+static void show_friend_request_detail(MainWindow* win, MessageRecord *msg);
+static void show_message_detail(MainWindow* win, MessageRecord *msg);
+static void on_accept_friend_request(GtkMenuItem *menuitem, gpointer user_data);
+static void on_reject_friend_request(GtkMenuItem *menuitem, gpointer user_data);
+static void on_delete_message(GtkMenuItem *menuitem, gpointer user_data);
+static void update_friend_list(MainWindow* win);
+static void friend_list_add(MainWindow* win, const char* name, const char* public_key, gboolean online);
 static gboolean on_friend_button_press(GtkWidget* widget, GdkEventButton* event, gpointer data);
 static void on_start_chat_from_menu(GtkWidget* widget, gpointer data);
 static void on_delete_friend_clicked(GtkWidget* widget, gpointer data);
@@ -446,7 +462,7 @@ static void create_left_panel(MainWindow* win) {
     create_group_list(win);
     
     // 创建消息列表
-    create_message_list(win);
+    create_message_list_v2(win);
 }
 
 /**
@@ -2561,8 +2577,17 @@ static void on_friend_request_received(ToxicIntegration *ctx,
     
     printf("📬 收到好友请求：%s - %s\n", public_key_hex, message);
     
-    // 在主线程中显示通知（使用 g_idle_add）
-    g_idle_add((GSourceFunc)show_friend_request_notification, win);
+    // 添加到消息列表
+    char preview[512];
+    snprintf(preview, sizeof(preview), "📬 好友请求：%s", 
+             message[0] ? message : "(无消息)");
+    
+    message_list_add(win, TOXIC_GTK_MSG_TYPE_FRIEND_REQ, 
+                      public_key_hex, preview,
+                      NULL, NULL);
+    
+    // 状态栏提示
+    gtk_label_set_text(GTK_LABEL(win->status_label), "📬 收到好友请求");
 }
 
 /**
@@ -2624,4 +2649,400 @@ static gboolean show_friend_request_notification(gpointer user_data) {
     
     g_free(requests);
     return G_SOURCE_REMOVE;
+}
+
+/* ============ 消息列表管理 ============ */
+
+/**
+ * 创建消息列表（重构版）
+ */
+static void create_message_list_v2(MainWindow* win) {
+    win->message_list_frame = gtk_frame_new("消息列表");
+    gtk_box_pack_start(GTK_BOX(win->left_panel), win->message_list_frame, TRUE, TRUE, 0);
+    
+    win->message_list_scroll = gtk_scrolled_window_new(NULL, NULL);
+    gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(win->message_list_scroll),
+                                    GTK_POLICY_NEVER, GTK_POLICY_AUTOMATIC);
+    gtk_scrolled_window_set_min_content_height(GTK_SCROLLED_WINDOW(win->message_list_scroll), 150);
+    gtk_container_add(GTK_CONTAINER(win->message_list_frame), win->message_list_scroll);
+    
+    // 创建列表存储
+    win->message_list_store = gtk_list_store_new(4, 
+                                                  G_TYPE_STRING,  // 类型图标
+                                                  G_TYPE_STRING,  // 发送者
+                                                  G_TYPE_STRING,  // 内容预览
+                                                  G_TYPE_POINTER); // 消息记录指针
+    
+    win->message_list_view = gtk_tree_view_new_with_model(GTK_TREE_MODEL(win->message_list_store));
+    gtk_container_add(GTK_CONTAINER(win->message_list_scroll), win->message_list_view);
+    
+    // 添加列
+    GtkCellRenderer *renderer;
+    GtkTreeViewColumn *column;
+    
+    // 类型图标列
+    renderer = gtk_cell_renderer_pixbuf_new();
+    column = gtk_tree_view_column_new_with_attributes("", renderer,
+                                                       "icon-name", 0,
+                                                       NULL);
+    gtk_tree_view_append_column(GTK_TREE_VIEW(win->message_list_view), column);
+    gtk_tree_view_column_set_sizing(column, GTK_TREE_VIEW_COLUMN_FIXED);
+    gtk_tree_view_column_set_fixed_width(column, 30);
+    
+    // 发送者列
+    renderer = gtk_cell_renderer_text_new();
+    column = gtk_tree_view_column_new_with_attributes("发送者", renderer,
+                                                       "text", 1,
+                                                       NULL);
+    gtk_tree_view_append_column(GTK_TREE_VIEW(win->message_list_view), column);
+    gtk_tree_view_column_set_sizing(column, GTK_TREE_VIEW_COLUMN_FIXED);
+    gtk_tree_view_column_set_fixed_width(column, 100);
+    
+    // 内容列
+    renderer = gtk_cell_renderer_text_new();
+    g_object_set(renderer, "ellipsize", PANGO_ELLIPSIZE_END, NULL);
+    column = gtk_tree_view_column_new_with_attributes("内容", renderer,
+                                                       "text", 2,
+                                                       NULL);
+    gtk_tree_view_append_column(GTK_TREE_VIEW(win->message_list_view), column);
+    gtk_tree_view_column_set_expand(column, TRUE);
+    
+    // 初始化消息记录数组
+    win->message_records = g_array_new(FALSE, TRUE, sizeof(MessageRecord*));
+    
+    // 右键菜单
+    win->message_context_menu = gtk_menu_new();
+    
+    win->goto_chat_menu_item = gtk_menu_item_new_with_label("查看消息");
+    gtk_menu_shell_append(GTK_MENU_SHELL(win->message_context_menu), win->goto_chat_menu_item);
+    
+    GtkWidget* accept_req_item = gtk_menu_item_new_with_label("接受好友请求");
+    gtk_menu_shell_append(GTK_MENU_SHELL(win->message_context_menu), accept_req_item);
+    g_signal_connect(accept_req_item, "activate", G_CALLBACK(on_accept_friend_request), win);
+    
+    GtkWidget* reject_req_item = gtk_menu_item_new_with_label("拒绝好友请求");
+    gtk_menu_shell_append(GTK_MENU_SHELL(win->message_context_menu), reject_req_item);
+    g_signal_connect(reject_req_item, "activate", G_CALLBACK(on_reject_friend_request), win);
+    
+    GtkWidget* delete_msg_item = gtk_menu_item_new_with_label("删除消息");
+    gtk_menu_shell_append(GTK_MENU_SHELL(win->message_context_menu), delete_msg_item);
+    g_signal_connect(delete_msg_item, "activate", G_CALLBACK(on_delete_message), win);
+    
+    gtk_widget_show_all(win->message_context_menu);
+    
+    // 连接信号
+    g_signal_connect(win->message_list_view, "button-press-event", G_CALLBACK(on_message_list_right_click), win);
+    g_signal_connect(win->message_list_view, "row-activated", G_CALLBACK(on_message_double_click), win);
+}
+
+/**
+ * 添加消息到列表
+ */
+static void message_list_add(MainWindow* win, ToxicGtkMsgType type, 
+                              const char* sender, const char* content,
+                              gpointer data, GDestroyNotify data_free) {
+    if (!win || !win->message_list_store) return;
+    
+    // 创建消息记录
+    MessageRecord *msg = g_new(MessageRecord, 1);
+    msg->type = type;
+    strncpy(msg->sender, sender, sizeof(msg->sender) - 1);
+    strncpy(msg->content, content, sizeof(msg->content) - 1);
+    
+    // 时间戳
+    time_t now = time(NULL);
+    struct tm *tm_info = localtime(&now);
+    strftime(msg->timestamp, sizeof(msg->timestamp), "%H:%M", tm_info);
+    
+    msg->data = data;
+    msg->data_free = data_free;
+    
+    // 添加到数组
+    g_array_append_val(win->message_records, msg);
+    int idx = win->message_records->len - 1;
+    
+    // 添加到 GTK 列表
+    GtkTreeIter iter;
+    gtk_list_store_append(win->message_list_store, &iter);
+    
+    const char* icon = "dialog-information";
+    if (type == TOXIC_GTK_MSG_TYPE_FRIEND_REQ) {
+        icon = "mail-unread";
+    } else if (type == TOXIC_GTK_MSG_TYPE_SYSTEM) {
+        icon = "system-run";
+    }
+    
+    gtk_list_store_set(win->message_list_store, &iter,
+                        0, icon,
+                        1, sender,
+                        2, content,
+                        3, GINT_TO_POINTER(idx),
+                        -1);
+}
+
+/**
+ * 获取选中的消息记录
+ */
+static MessageRecord* message_list_get_selected(MainWindow* win) {
+    if (!win || !win->message_list_view) return NULL;
+    
+    GtkTreeSelection *selection = gtk_tree_view_get_selection(GTK_TREE_VIEW(win->message_list_view));
+    GtkTreeModel *model;
+    GtkTreeIter iter;
+    
+    if (!gtk_tree_selection_get_selected(selection, &model, &iter)) {
+        return NULL;
+    }
+    
+    gint idx;
+    gtk_tree_model_get(model, &iter, 3, &idx, -1);
+    
+    if (idx < 0 || idx >= (int)win->message_records->len) {
+        return NULL;
+    }
+    
+    return g_array_index(win->message_records, MessageRecord*, idx);
+}
+
+/**
+ * 删除选中的消息
+ */
+static void message_list_delete_selected(MainWindow* win) {
+    if (!win || !win->message_list_view) return;
+    
+    GtkTreeSelection *selection = gtk_tree_view_get_selection(GTK_TREE_VIEW(win->message_list_view));
+    GtkTreeModel *model;
+    GtkTreeIter iter;
+    
+    if (!gtk_tree_selection_get_selected(selection, &model, &iter)) {
+        return;
+    }
+    
+    gint idx;
+    gtk_tree_model_get(model, &iter, 3, &idx, -1);
+    
+    if (idx >= 0 && idx < (int)win->message_records->len) {
+        MessageRecord *msg = g_array_index(win->message_records, MessageRecord*, idx);
+        
+        // 释放附加数据
+        if (msg->data && msg->data_free) {
+            msg->data_free(msg->data);
+        }
+        
+        // 从数组移除
+        g_array_remove_index(win->message_records, idx);
+        
+        // 从 GTK 列表移除
+        gtk_list_store_remove(GTK_LIST_STORE(model), &iter);
+    }
+}
+
+/**
+ * 右键点击回调
+ */
+static gboolean on_message_list_right_click(GtkWidget *widget, GdkEventButton *event, gpointer user_data) {
+    (void)widget;
+    MainWindow* win = (MainWindow*)user_data;
+    
+    if (event->button == GDK_BUTTON_SECONDARY) {  // 右键
+        MessageRecord *msg = message_list_get_selected(win);
+        if (msg) {
+            // 根据消息类型显示/隐藏菜单项
+            gtk_widget_set_visible(win->accept_req_item, 
+                                    msg->type == TOXIC_GTK_MSG_TYPE_FRIEND_REQ);
+            gtk_widget_set_visible(win->reject_req_item, 
+                                    msg->type == TOXIC_GTK_MSG_TYPE_FRIEND_REQ);
+            
+            gtk_menu_popup_at_pointer(GTK_MENU(win->message_context_menu), 
+                                       (const GdkEvent*)event);
+            return TRUE;
+        }
+    }
+    return FALSE;
+}
+
+/**
+ * 双击回调
+ */
+static void on_message_double_click(GtkTreeView *tree_view, GtkTreePath *path, 
+                                     GtkTreeViewColumn *column, gpointer user_data) {
+    (void)tree_view;
+    (void)path;
+    (void)column;
+    MainWindow* win = (MainWindow*)user_data;
+    
+    MessageRecord *msg = message_list_get_selected(win);
+    if (msg) {
+        if (msg->type == TOXIC_GTK_MSG_TYPE_FRIEND_REQ) {
+            // 显示好友请求处理对话框
+            show_friend_request_detail(win, msg);
+        } else if (msg->type == TOXIC_GTK_MSG_TYPE_CHAT) {
+            // 显示聊天消息详情
+            show_message_detail(win, msg);
+        }
+    }
+}
+
+/**
+ * 显示好友请求详情对话框
+ */
+static void show_friend_request_detail(MainWindow* win, MessageRecord *msg) {
+    if (!win || !msg) return;
+    
+    GtkWidget* dialog = gtk_dialog_new_with_buttons(
+        "好友请求详情",
+        GTK_WINDOW(win->window),
+        GTK_DIALOG_MODAL,
+        "接受", GTK_RESPONSE_ACCEPT,
+        "拒绝", GTK_RESPONSE_REJECT,
+        "关闭", GTK_RESPONSE_CLOSE,
+        NULL
+    );
+    
+    GtkWidget* content = gtk_dialog_get_content_area(GTK_DIALOG(dialog));
+    gtk_container_set_border_width(GTK_CONTAINER(content), 10);
+    
+    GtkWidget* grid = gtk_grid_new();
+    gtk_grid_set_row_spacing(GTK_GRID(grid), 10);
+    gtk_grid_set_column_spacing(GTK_GRID(grid), 10);
+    
+    // 公钥标签
+    GtkWidget* pk_label = gtk_label_new("公钥:");
+    gtk_label_set_xalign(GTK_LABEL(pk_label), 0.0);
+    gtk_grid_attach(GTK_GRID(grid), pk_label, 0, 0, 1, 1);
+    
+    // 公钥值（可选择复制）
+    GtkWidget* pk_entry = gtk_entry_new();
+    gtk_entry_set_text(GTK_ENTRY(pk_entry), msg->sender);
+    gtk_editable_set_editable(GTK_EDITABLE(pk_entry), FALSE);
+    gtk_grid_attach(GTK_GRID(grid), pk_entry, 1, 0, 1, 1);
+    
+    // 消息标签
+    GtkWidget* msg_label = gtk_label_new("消息:");
+    gtk_label_set_xalign(GTK_LABEL(msg_label), 0.0);
+    gtk_grid_attach(GTK_GRID(grid), msg_label, 0, 1, 1, 1);
+    
+    // 消息内容
+    GtkWidget* msg_text = gtk_text_view_new();
+    gtk_text_view_set_editable(GTK_TEXT_VIEW(msg_text), FALSE);
+    gtk_text_view_set_wrap_mode(GTK_TEXT_VIEW(msg_text), GTK_WRAP_WORD_CHAR);
+    GtkTextBuffer *buffer = gtk_text_view_get_buffer(GTK_TEXT_VIEW(msg_text));
+    gtk_text_buffer_set_text(buffer, msg->content, -1);
+    
+    GtkWidget* msg_scroll = gtk_scrolled_window_new(NULL, NULL);
+    gtk_scrolled_window_set_min_content_height(GTK_SCROLLED_WINDOW(msg_scroll), 80);
+    gtk_container_add(GTK_CONTAINER(msg_scroll), msg_text);
+    gtk_grid_attach(GTK_GRID(grid), msg_scroll, 0, 2, 2, 1);
+    
+    gtk_container_add(GTK_CONTAINER(content), grid);
+    gtk_widget_show_all(dialog);
+    
+    int response = gtk_dialog_run(GTK_DIALOG(dialog));
+    if (response == GTK_RESPONSE_ACCEPT) {
+        if (win->toxic_ctx) {
+            toxic_integration_accept_friend(win->toxic_ctx, msg->sender);
+            gtk_label_set_text(GTK_LABEL(win->status_label), "✅ 已接受好友请求");
+        }
+    } else if (response == GTK_RESPONSE_REJECT) {
+        if (win->toxic_ctx) {
+            toxic_integration_reject_friend(win->toxic_ctx, msg->sender);
+            gtk_label_set_text(GTK_LABEL(win->status_label), "❌ 已拒绝好友请求");
+        }
+    }
+    
+    gtk_widget_destroy(dialog);
+}
+
+/**
+ * 显示消息详情对话框
+ */
+static void show_message_detail(MainWindow* win, MessageRecord *msg) {
+    (void)win;
+    (void)msg;
+    // TODO: 实现消息详情显示
+    printf("📄 显示消息详情：%s - %s\n", msg->sender, msg->content);
+}
+
+/**
+ * 接受好友请求菜单回调
+ */
+static void on_accept_friend_request(GtkMenuItem *menuitem, gpointer user_data) {
+    (void)menuitem;
+    MainWindow* win = (MainWindow*)user_data;
+    
+    MessageRecord *msg = message_list_get_selected(win);
+    if (msg && msg->type == TOXIC_GTK_MSG_TYPE_FRIEND_REQ && win->toxic_ctx) {
+        toxic_integration_accept_friend(win->toxic_ctx, msg->sender);
+        gtk_label_set_text(GTK_LABEL(win->status_label), "✅ 已接受好友请求");
+        
+        // 删除消息
+        message_list_delete_selected(win);
+    }
+}
+
+/**
+ * 拒绝好友请求菜单回调
+ */
+static void on_reject_friend_request(GtkMenuItem *menuitem, gpointer user_data) {
+    (void)menuitem;
+    MainWindow* win = (MainWindow*)user_data;
+    
+    MessageRecord *msg = message_list_get_selected(win);
+    if (msg && msg->type == TOXIC_GTK_MSG_TYPE_FRIEND_REQ && win->toxic_ctx) {
+        toxic_integration_reject_friend(win->toxic_ctx, msg->sender);
+        gtk_label_set_text(GTK_LABEL(win->status_label), "❌ 已拒绝好友请求");
+        
+        // 删除消息
+        message_list_delete_selected(win);
+    }
+}
+
+/**
+ * 删除消息菜单回调
+ */
+static void on_delete_message(GtkMenuItem *menuitem, gpointer user_data) {
+    (void)menuitem;
+    MainWindow* win = (MainWindow*)user_data;
+    
+    message_list_delete_selected(win);
+}
+
+/* ============ 好友列表管理 ============ */
+
+/**
+ * 更新好友列表
+ */
+static void update_friend_list(MainWindow* win) {
+    if (!win || !win->toxic_ctx || !win->friend_list_view) return;
+    
+    GtkListStore *store = GTK_LIST_STORE(gtk_tree_view_get_model(GTK_TREE_VIEW(win->friend_list_view)));
+    gtk_list_store_clear(store);
+    
+    // 获取好友列表
+    // TODO: 实现 toxic_integration_get_friends API
+    // 暂时显示示例数据
+    GtkTreeIter iter;
+    gtk_list_store_append(store, &iter);
+    gtk_list_store_set(store, &iter,
+                        0, "network-wired",  // 在线图标
+                        1, "示例好友",
+                        2, "在线",
+                        -1);
+}
+
+/**
+ * 添加好友到列表
+ */
+static void friend_list_add(MainWindow* win, const char* name, const char* public_key, gboolean online) {
+    if (!win || !win->friend_list_view) return;
+    
+    GtkListStore *store = GTK_LIST_STORE(gtk_tree_view_get_model(GTK_TREE_VIEW(win->friend_list_view)));
+    
+    GtkTreeIter iter;
+    gtk_list_store_append(store, &iter);
+    gtk_list_store_set(store, &iter,
+                        0, online ? "network-wired" : "network-offline",
+                        1, name[0] ? name : public_key,
+                        2, online ? "在线" : "离线",
+                        -1);
 }

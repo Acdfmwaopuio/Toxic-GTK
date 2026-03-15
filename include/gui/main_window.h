@@ -71,6 +71,8 @@ typedef struct {
     GtkWidget* message_context_menu;
     GtkWidget* goto_chat_menu_item;
     GtkWidget* delete_message_menu_item;
+    GtkWidget* accept_req_item;
+    GtkWidget* reject_req_item;
     
     // 群组列表区域（新增）
     GtkWidget* group_list_frame;
@@ -129,6 +131,10 @@ typedef struct {
     
     // 用户信息
     gchar* tox_id;                      // Tox ID
+    
+    // 消息列表存储
+    GArray* message_records;          // 消息记录数组
+    GtkListStore* message_list_store; // GTK 列表存储
     gchar* username;                    // 用户名
     gchar* status_message;              // 个性签名
     gchar* avatar_path;                 // 头像路径
@@ -197,5 +203,27 @@ void main_window_set_connection_status(MainWindow* win, gboolean connected);
  * @param count 好友数量
  */
 void main_window_update_friend_count(MainWindow* win, gint count);
+
+
+/**
+ * 消息类型
+ */
+typedef enum {
+    TOXIC_GTK_MSG_TYPE_CHAT,        /**< 普通聊天消息 */
+    TOXIC_GTK_MSG_TYPE_FRIEND_REQ,  /**< 好友请求 */
+    TOXIC_GTK_MSG_TYPE_SYSTEM       /**< 系统消息 */
+} ToxicGtkMsgType;
+
+/**
+ * 消息记录
+ */
+typedef struct {
+    ToxicGtkMsgType type;         /**< 消息类型 */
+    char sender[128];         /**< 发送者（公钥或昵称） */
+    char content[1024];       /**< 消息内容 */
+    char timestamp[32];       /**< 时间戳 */
+    gpointer data;            /**< 附加数据（如公钥） */
+    GDestroyNotify data_free; /**< 附加数据释放函数 */
+} MessageRecord;
 
 #endif // MAIN_WINDOW_H
