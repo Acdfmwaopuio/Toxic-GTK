@@ -103,6 +103,7 @@ set(SOURCES
     src/main.c
     src/core/app_state.c
     src/gui/main_window.c
+    src/friend_storage.c
 )
 
 # 如果 libtoxic 可用，添加集成模块
