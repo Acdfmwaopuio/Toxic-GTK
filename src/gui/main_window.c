@@ -1563,8 +1563,12 @@ static void on_connect_clicked(GtkWidget* widget, gpointer data) {
             // 更新 Tox ID
             if (win->tox_id) g_free(win->tox_id);
             win->tox_id = g_strdup(tox_id);
+            
+            // ✅ 更新连接状态 UI
+            main_window_set_connection_status(win, TRUE);
         } else {
             main_window_update_status(win, "连接失败");
+            main_window_set_connection_status(win, FALSE);
         }
     }
 #else
