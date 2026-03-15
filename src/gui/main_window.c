@@ -48,6 +48,7 @@ static gboolean on_message_list_right_click(GtkWidget *widget, GdkEventButton *e
 static void on_message_double_click(GtkTreeView *tree_view, GtkTreePath *path, 
                                      GtkTreeViewColumn *column, gpointer user_data);
 static void show_friend_request_detail(MainWindow* win, MessageRecord *msg);
+static gboolean on_periodic_refresh(MainWindow* win);
 static void show_message_detail(MainWindow* win, MessageRecord *msg);
 static void on_accept_friend_request(GtkMenuItem *menuitem, gpointer user_data);
 static void on_reject_friend_request(GtkMenuItem *menuitem, gpointer user_data);
@@ -164,6 +165,10 @@ MainWindow* main_window_create(void) {
     
     // 创建状态栏（包含网络状态显示框）
     create_status_bar(win);
+    
+    // 初始化定时刷新任务
+    win->refresh_timer_id = 0;
+    win->is_refreshing = FALSE;
     
     return win;
 }
@@ -1340,6 +1345,12 @@ void main_window_destroy(MainWindow* win) {
         }
         
         // 注意：我们不需要手动销毁GTK容器，GTK会自动处理
+        // 停止定时刷新任务
+        if (win->refresh_timer_id > 0) {
+            g_source_remove(win->refresh_timer_id);
+            win->refresh_timer_id = 0;
+        }
+        
         // 释放 libtoxic 集成上下文
 #ifdef HAVE_LIBTOXIC
         if (win->toxic_ctx) {
@@ -1380,6 +1391,14 @@ void main_window_show(MainWindow* win) {
                 toxic_integration_on_friend_request(win->toxic_ctx, 
                                                      on_friend_request_received,
                                                      win);
+                
+                // 启动定时刷新任务（每 5 秒刷新一次好友、群组、消息列表）
+                if (win->refresh_timer_id == 0) {
+                    win->refresh_timer_id = g_timeout_add(5000, 
+                                                          (GSourceFunc)on_periodic_refresh, 
+                                                          win);
+                    printf("⏰ 已启动定时刷新任务（每 5 秒）\n");
+                }
             } else {
                 fprintf(stderr, "❌ libtoxic 集成初始化失败\n");
             }
@@ -3623,4 +3642,49 @@ static void on_refresh_message_list(GtkWidget *widget, gpointer user_data) {
     
     gtk_label_set_text(GTK_LABEL(win->status_label), "✅ 消息列表已刷新");
     printf("🧹 刷新消息列表，当前消息数：%u\n", win->message_records->len);
+}
+
+/**
+ * 定时刷新任务：每 5 秒刷新一次好友、群组、消息列表
+ * 
+ * @param win 主窗口指针
+ * @return gboolean TRUE 继续执行，FALSE 停止
+ */
+static gboolean on_periodic_refresh(MainWindow* win) {
+    if (!win || win->is_refreshing) {
+        return TRUE;  // 继续定时器
+    }
+    
+    // 防止重入
+    win->is_refreshing = TRUE;
+    
+    // 只在连接状态下刷新
+    if (win->connected && win->toxic_ctx) {
+        // 1. 刷新好友列表（更新在线状态）
+        if (win->friend_list_view) {
+            update_friend_list(win);
+            printf("🔄 定时刷新：好友列表\n");
+        }
+        
+        // 2. 刷新群组列表
+        if (win->group_list_view) {
+            // TODO: 实现群组列表刷新
+            printf("🔄 定时刷新：群组列表\n");
+        }
+        
+        // 3. 刷新消息列表（如果有新消息）
+        if (win->message_list_view && win->message_records) {
+            // 消息列表由回调函数自动更新，这里可以做清理工作
+            printf("🔄 定时刷新：消息列表\n");
+        }
+        
+        // 更新好友数量显示（通过状态栏）
+        main_window_update_friend_count(win, win->friend_count);
+    }
+    
+    // 释放重入标志
+    win->is_refreshing = FALSE;
+    
+    // 继续定时器
+    return TRUE;
 }

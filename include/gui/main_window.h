@@ -144,6 +144,9 @@ typedef struct {
     ToxicIntegration *toxic_ctx;        // Toxic 集成上下文
 #endif
     
+    // 定时刷新任务
+    guint refresh_timer_id;             // 5 秒定时刷新任务 ID
+    gboolean is_refreshing;             // 防止重入标志
 } MainWindow;
 
 /**
