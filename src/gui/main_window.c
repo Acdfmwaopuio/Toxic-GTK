@@ -61,6 +61,7 @@ static void on_view_friend_info(GtkMenuItem *menuitem, gpointer user_data);
 static void show_friend_info_dialog(MainWindow* win);
 static void on_save_friend_nick(GtkWidget *widget, gpointer user_data);
 static void on_sync_friend_nick(GtkWidget *widget, gpointer user_data);
+static void on_save_friend_avatar_clicked(GtkWidget *widget, gpointer data);
 static gboolean on_friend_button_press(GtkWidget* widget, GdkEventButton* event, gpointer data);
 static void on_start_chat_from_menu(GtkWidget* widget, gpointer data);
 static void on_delete_friend_clicked(GtkWidget* widget, gpointer data);
@@ -3271,16 +3272,28 @@ static void show_friend_info_dialog(MainWindow* win) {
     
     GtkWidget* main_box = gtk_box_new(GTK_ORIENTATION_VERTICAL, 10);
     
-    // 头像区域（全尺寸展示）
+    // 头像区域（全尺寸展示 + 保存按钮）
     GtkWidget* avatar_frame = gtk_frame_new("头像");
     gtk_box_pack_start(GTK_BOX(main_box), avatar_frame, FALSE, FALSE, 0);
+    
+    GtkWidget* avatar_box = gtk_box_new(GTK_ORIENTATION_VERTICAL, 10);
+    gtk_container_set_border_width(GTK_CONTAINER(avatar_box), 10);
     
     GtkWidget* avatar_image = gtk_image_new_from_icon_name("avatar-default", 
                                                             GTK_ICON_SIZE_DIALOG);
     gtk_image_set_pixel_size(GTK_IMAGE(avatar_image), 200);  // 全尺寸展示
     gtk_widget_set_halign(avatar_image, GTK_ALIGN_CENTER);
     gtk_widget_set_valign(avatar_image, GTK_ALIGN_CENTER);
-    gtk_container_add(GTK_CONTAINER(avatar_frame), avatar_image);
+    gtk_box_pack_start(GTK_BOX(avatar_box), avatar_image, FALSE, FALSE, 0);
+    
+    // 保存按钮（空壳功能）
+    GtkWidget* save_avatar_btn = gtk_button_new_with_label("💾 保存头像");
+    gtk_widget_set_tooltip_text(save_avatar_btn, "保存好友头像到本地（功能尚未实现）");
+    gtk_widget_set_halign(save_avatar_btn, GTK_ALIGN_CENTER);
+    g_signal_connect(save_avatar_btn, "clicked", G_CALLBACK(on_save_friend_avatar_clicked), win);
+    gtk_box_pack_start(GTK_BOX(avatar_box), save_avatar_btn, FALSE, FALSE, 0);
+    
+    gtk_container_add(GTK_CONTAINER(avatar_frame), avatar_box);
     
     // 信息区域
     GtkWidget* info_frame = gtk_frame_new("详细信息");
@@ -3533,6 +3546,22 @@ static void on_sync_friend_nick(GtkWidget *widget, gpointer user_data) {
     } else {
         gtk_label_set_text(GTK_LABEL(win->status_label), "ℹ️  好友未设置昵称");
     }
+}
+
+/**
+ * 回调函数：保存好友头像（空壳功能）
+ */
+static void on_save_friend_avatar_clicked(GtkWidget *widget, gpointer data) {
+    (void)widget;
+    MainWindow* win = (MainWindow*)data;
+    
+    printf("保存好友头像按钮点击。\n");
+    main_window_update_status(win, "💾 保存头像功能尚未实现");
+    
+    // TODO: 实现头像保存功能
+    // 1. 打开文件选择对话框选择保存位置
+    // 2. 从 Tox 获取好友头像数据
+    // 3. 保存到本地文件
 }
 
 /* ============ 消息列表刷新 ============ */
