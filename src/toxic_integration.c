@@ -237,3 +237,154 @@ const char* toxic_integration_get_status_text(ToxicIntegration *ctx) {
     
     return status_text[status];
 }
+
+/* ============ 好友请求功能 ============ */
+
+static ToxicFriendRequestCallback g_friend_request_cb = NULL;
+static void *g_friend_request_user_data = NULL;
+
+/**
+ * libtoxic 好友请求回调
+ */
+static bool on_friend_request_libtoxic(ToxicInstance *instance, 
+                                        const uint8_t *public_key,
+                                        const char *message,
+                                        void *user_data) {
+    (void)instance;
+    
+    ToxicIntegration *ctx = (ToxicIntegration*)user_data;
+    
+    // 转换为十六进制字符串
+    char pk_hex[128];
+    for (int i = 0; i < TOX_PUBLIC_KEY_SIZE; i++) {
+        sprintf(&pk_hex[i*2], "%02X", public_key[i]);
+    }
+    
+    // 调用上层回调
+    if (g_friend_request_cb) {
+        g_friend_request_cb(ctx, pk_hex, message, g_friend_request_user_data);
+    }
+    
+    // 默认不接受（让 UI 来决定）
+    return false;
+}
+
+void toxic_integration_on_friend_request(ToxicIntegration *ctx,
+                                          ToxicFriendRequestCallback cb,
+                                          void *user_data) {
+    if (!ctx || !ctx->tox) return;
+    
+    g_friend_request_cb = cb;
+    g_friend_request_user_data = user_data;
+    
+    // 注册到 libtoxic
+    ToxicCallbacks cbs = {0};
+    cbs.on_friend_request = on_friend_request_libtoxic;
+    cbs.user_data = ctx;
+    toxic_set_callbacks(ctx->tox, &cbs);
+}
+
+int toxic_integration_add_friend(ToxicIntegration *ctx, 
+                                  const char *tox_id, 
+                                  const char *message) {
+    if (!ctx || !ctx->tox || !tox_id) {
+        return -1;
+    }
+    
+    // 解析 Tox ID（76 字符十六进制）
+    uint8_t id[TOX_ADDRESS_SIZE];
+    if (toxic_parse_id(tox_id, id) != 0) {
+        fprintf(stderr, "❌ 无效的 Tox ID\n");
+        return -1;
+    }
+    
+    // 提取公钥（前 64 字符 = 32 字节）
+    uint8_t public_key[TOX_PUBLIC_KEY_SIZE];
+    memcpy(public_key, id, TOX_PUBLIC_KEY_SIZE);
+    
+    // 发送好友请求（带消息）
+    Tox_Err_Friend_Add err;
+    uint32_t friend_num = tox_friend_add(ctx->tox->tox, 
+                                          public_key,
+                                          (const uint8_t*)(message ? message : "Hi"),
+                                          message ? strlen(message) : 2,
+                                          &err);
+    
+    if (err != TOX_ERR_FRIEND_ADD_OK) {
+        fprintf(stderr, "❌ 发送好友请求失败：%d\n", err);
+        return -1;
+    }
+    
+    printf("✅ 已发送好友请求 (friend_number=%u)\n", friend_num);
+    return (int)friend_num;
+}
+
+int toxic_integration_accept_friend(ToxicIntegration *ctx, 
+                                     const char *public_key_hex) {
+    if (!ctx || !ctx->tox || !public_key_hex) {
+        return -1;
+    }
+    
+    // 解析公钥
+    uint8_t public_key[TOX_PUBLIC_KEY_SIZE];
+    for (int i = 0; i < TOX_PUBLIC_KEY_SIZE; i++) {
+        unsigned int byte;
+        if (sscanf(&public_key_hex[i*2], "%2x", &byte) != 1) {
+            return -1;
+        }
+        public_key[i] = (uint8_t)byte;
+    }
+    
+    return toxic_friend_accept(ctx->tox, public_key);
+}
+
+int toxic_integration_reject_friend(ToxicIntegration *ctx, 
+                                     const char *public_key_hex) {
+    if (!ctx || !ctx->tox || !public_key_hex) {
+        return -1;
+    }
+    
+    // 解析公钥
+    uint8_t public_key[TOX_PUBLIC_KEY_SIZE];
+    for (int i = 0; i < TOX_PUBLIC_KEY_SIZE; i++) {
+        unsigned int byte;
+        if (sscanf(&public_key_hex[i*2], "%2x", &byte) != 1) {
+            return -1;
+        }
+        public_key[i] = (uint8_t)byte;
+    }
+    
+    return toxic_friend_reject(ctx->tox, public_key);
+}
+
+ToxicFriendRequestInfo* toxic_integration_get_friend_requests(ToxicIntegration *ctx, 
+                                                               int *count) {
+    if (!ctx || !count) {
+        return NULL;
+    }
+    
+    size_t req_count;
+    FriendRequest *requests = toxic_friend_requests_get_all(ctx->tox, &req_count);
+    
+    if (!requests || req_count == 0) {
+        *count = 0;
+        return NULL;
+    }
+    
+    // 转换为 GTK 友好的格式
+    ToxicFriendRequestInfo *result = g_new(ToxicFriendRequestInfo, req_count);
+    
+    for (size_t i = 0; i < req_count; i++) {
+        // 公钥转十六进制
+        for (int j = 0; j < TOX_PUBLIC_KEY_SIZE; j++) {
+            sprintf(&result[i].public_key_hex[j*2], "%02X", requests[i].public_key[j]);
+        }
+        strncpy(result[i].message, requests[i].message, sizeof(result[i].message));
+        result[i].timestamp = requests[i].timestamp;
+    }
+    
+    free(requests);
+    *count = (int)req_count;
+    
+    return result;
+}

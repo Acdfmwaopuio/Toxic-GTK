@@ -81,3 +81,53 @@ const char* toxic_integration_get_id(ToxicIntegration *ctx);
 const char* toxic_integration_get_status_text(ToxicIntegration *ctx);
 
 #endif // TOXIC_INTEGRATION_H
+
+/**
+ * 好友请求回调类型
+ */
+typedef void (*ToxicFriendRequestCallback)(ToxicIntegration *ctx, 
+                                            const char *public_key_hex,
+                                            const char *message,
+                                            void *user_data);
+
+/**
+ * 设置好友请求回调
+ */
+void toxic_integration_on_friend_request(ToxicIntegration *ctx,
+                                          ToxicFriendRequestCallback cb,
+                                          void *user_data);
+
+/**
+ * 发送好友请求
+ */
+int toxic_integration_add_friend(ToxicIntegration *ctx, 
+                                  const char *tox_id, 
+                                  const char *message);
+
+/**
+ * 接受好友请求
+ */
+int toxic_integration_accept_friend(ToxicIntegration *ctx, 
+                                     const char *public_key_hex);
+
+/**
+ * 拒绝好友请求
+ */
+int toxic_integration_reject_friend(ToxicIntegration *ctx, 
+                                     const char *public_key_hex);
+
+/**
+ * 获取所有待处理的好友请求
+ * 
+ * @param ctx 集成实例
+ * @param count 输出：请求数量
+ * @return 请求数组（需要 g_free 释放），NULL 表示无请求
+ */
+typedef struct {
+    char public_key_hex[128];  /**< 公钥（十六进制字符串） */
+    char message[1024];        /**< 请求消息 */
+    long timestamp;            /**< 时间戳 */
+} ToxicFriendRequestInfo;
+
+ToxicFriendRequestInfo* toxic_integration_get_friend_requests(ToxicIntegration *ctx, 
+                                                               int *count);
