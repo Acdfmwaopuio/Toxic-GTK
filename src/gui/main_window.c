@@ -2669,16 +2669,11 @@ static void create_message_list_v2(MainWindow* win) {
     win->message_list_frame = gtk_frame_new("消息列表");
     gtk_box_pack_start(GTK_BOX(win->left_panel), win->message_list_frame, TRUE, TRUE, 0);
     
-    // 创建垂直布局：滚动窗口 + 按钮盒
-    GtkWidget* message_box = gtk_box_new(GTK_ORIENTATION_VERTICAL, 5);
-    gtk_container_set_border_width(GTK_CONTAINER(message_box), 0);
-    gtk_container_add(GTK_CONTAINER(win->message_list_frame), message_box);
-    
     win->message_list_scroll = gtk_scrolled_window_new(NULL, NULL);
     gtk_scrolled_window_set_policy(GTK_SCROLLED_WINDOW(win->message_list_scroll),
                                     GTK_POLICY_NEVER, GTK_POLICY_AUTOMATIC);
     gtk_scrolled_window_set_min_content_height(GTK_SCROLLED_WINDOW(win->message_list_scroll), 150);
-    gtk_box_pack_start(GTK_BOX(message_box), win->message_list_scroll, TRUE, TRUE, 0);
+    gtk_container_add(GTK_CONTAINER(win->message_list_frame), win->message_list_scroll);
     
     // 创建列表存储
     win->message_list_store = gtk_list_store_new(4, 
@@ -2724,15 +2719,11 @@ static void create_message_list_v2(MainWindow* win) {
     // 初始化消息记录数组
     win->message_records = g_array_new(FALSE, TRUE, sizeof(MessageRecord*));
     
-    // 按钮盒（刷新按钮）
-    GtkWidget* button_box = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 5);
-    gtk_box_pack_start(GTK_BOX(message_box), button_box, FALSE, FALSE, 0);
-    
-    // 刷新按钮
+    // 刷新按钮（样式参照添加好友/群组按钮）
     GtkWidget* refresh_btn = gtk_button_new_with_label("🔄 刷新消息列表");
     gtk_widget_set_tooltip_text(refresh_btn, "手动刷新消息列表，清除已处理的好友请求");
     g_signal_connect(refresh_btn, "clicked", G_CALLBACK(on_refresh_message_list), win);
-    gtk_box_pack_start(GTK_BOX(button_box), refresh_btn, FALSE, FALSE, 0);
+    gtk_box_pack_start(GTK_BOX(win->left_panel), refresh_btn, FALSE, FALSE, 5);
     
     // 右键菜单
     win->message_context_menu = gtk_menu_new();
@@ -3216,6 +3207,48 @@ static void show_friend_info_dialog(MainWindow* win) {
                         3, &public_key,  // 从隐藏列获取公钥
                         -1);
     
+    // ✅ 从 Tox 获取真实数据
+    char real_nick[TOX_MAX_NAME_LENGTH] = "";
+    char real_status_msg[TOX_MAX_STATUS_MESSAGE_LENGTH] = "";
+    int real_online = 0;
+    
+    if (win->toxic_ctx) {
+        // 解析公钥
+        uint8_t pk[TOX_PUBLIC_KEY_SIZE];
+        for (int i = 0; i < TOX_PUBLIC_KEY_SIZE; i++) {
+            unsigned int byte;
+            if (sscanf(&public_key[i*2], "%2x", &byte) == 1) {
+                pk[i] = (uint8_t)byte;
+            }
+        }
+        
+        // 获取好友编号
+        Tox_Err_Friend_By_Public_Key err;
+        uint32_t friend_num = tox_friend_by_public_key(win->toxic_ctx->tox->tox, pk, &err);
+        
+        if (err == TOX_ERR_FRIEND_BY_PUBLIC_KEY_OK) {
+            // 获取昵称
+            size_t nick_len = tox_friend_get_name_size(win->toxic_ctx->tox->tox, friend_num, NULL);
+            if (nick_len > 0 && nick_len < TOX_MAX_NAME_LENGTH) {
+                Tox_Err_Friend_Query qerr;
+                tox_friend_get_name(win->toxic_ctx->tox->tox, friend_num, (uint8_t*)real_nick, &qerr);
+                real_nick[nick_len] = '\0';
+            }
+            
+            // 获取状态消息
+            size_t status_len = tox_friend_get_status_message_size(win->toxic_ctx->tox->tox, friend_num, NULL);
+            if (status_len > 0 && status_len < TOX_MAX_STATUS_MESSAGE_LENGTH) {
+                Tox_Err_Friend_Query qerr;
+                tox_friend_get_status_message(win->toxic_ctx->tox->tox, friend_num, (uint8_t*)real_status_msg, &qerr);
+                real_status_msg[status_len] = '\0';
+            }
+            
+            // 获取在线状态
+            Tox_Connection conn = tox_friend_get_connection_status(win->toxic_ctx->tox->tox, friend_num, NULL);
+            real_online = (conn != TOX_CONNECTION_NONE);
+        }
+    }
+    
     GtkWidget* dialog = gtk_dialog_new_with_buttons(
         "好友信息",
         GTK_WINDOW(win->window),
@@ -3259,7 +3292,8 @@ static void show_friend_info_dialog(MainWindow* win) {
     GtkWidget* nick_box = gtk_box_new(GTK_ORIENTATION_HORIZONTAL, 5);
     
     GtkWidget* nick_entry = gtk_entry_new();
-    gtk_entry_set_text(GTK_ENTRY(nick_entry), name ? name : "");
+    // ✅ 使用从 Tox 获取的真实昵称作为默认值
+    gtk_entry_set_text(GTK_ENTRY(nick_entry), real_nick[0] ? real_nick : (name ? name : ""));
     gtk_widget_set_hexpand(nick_entry, TRUE);
     gtk_box_pack_start(GTK_BOX(nick_box), nick_entry, TRUE, TRUE, 0);
     
@@ -3300,23 +3334,23 @@ static void show_friend_info_dialog(MainWindow* win) {
     gtk_editable_set_editable(GTK_EDITABLE(id_entry), FALSE);
     gtk_grid_attach(GTK_GRID(grid), id_entry, 1, 1, 1, 1);
     
-    // 状态消息（只读）- TODO: 从 Tox 获取
+    // 状态消息（只读）- ✅ 使用从 Tox 获取的真实值
     GtkWidget* status_label = gtk_label_new("状态消息:");
     gtk_label_set_xalign(GTK_LABEL(status_label), 0.0);
     gtk_grid_attach(GTK_GRID(grid), status_label, 0, 2, 1, 1);
     
     GtkWidget* status_entry = gtk_entry_new();
-    gtk_entry_set_placeholder_text(GTK_ENTRY(status_entry), "待实现：获取好友状态消息");
+    gtk_entry_set_text(GTK_ENTRY(status_entry), real_status_msg[0] ? real_status_msg : "无");
     gtk_editable_set_editable(GTK_EDITABLE(status_entry), FALSE);
     gtk_grid_attach(GTK_GRID(grid), status_entry, 1, 2, 1, 1);
     
-    // 在线状态（只读）
+    // 在线状态（只读）- ✅ 使用从 Tox 获取的真实值
     GtkWidget* online_label = gtk_label_new("在线状态:");
     gtk_label_set_xalign(GTK_LABEL(online_label), 0.0);
     gtk_grid_attach(GTK_GRID(grid), online_label, 0, 3, 1, 1);
     
     GtkWidget* online_entry = gtk_entry_new();
-    gtk_entry_set_text(GTK_ENTRY(online_entry), status_text ? status_text : "未知");
+    gtk_entry_set_text(GTK_ENTRY(online_entry), real_online ? "在线 🟢" : "离线 🔴");
     gtk_editable_set_editable(GTK_EDITABLE(online_entry), FALSE);
     gtk_grid_attach(GTK_GRID(grid), online_entry, 1, 3, 1, 1);
     
@@ -3396,8 +3430,8 @@ static void on_save_friend_nick(GtkWidget *widget, gpointer user_data) {
 }
 
 /**
- * 同步好友真实昵称（空壳）
- * TODO: 通过 tox_friend_get_name() 获取真实昵称
+ * 同步好友真实昵称
+ * 从 Tox 网络获取好友设置的真实昵称
  */
 static void on_sync_friend_nick(GtkWidget *widget, gpointer user_data) {
     (void)widget;
@@ -3407,14 +3441,91 @@ static void on_sync_friend_nick(GtkWidget *widget, gpointer user_data) {
     GtkWidget* dialog = gtk_widget_get_toplevel(widget);
     if (!GTK_IS_DIALOG(dialog)) return;
     
-    // TODO: 从 Tox 获取真实昵称
-    // ToxicFriendInfo *friends = toxic_integration_get_friends(win->toxic_ctx, &count);
-    // 查找对应好友，获取昵称
-    // tox_friend_get_name(win->toxic_ctx->tox->tox, friend_num, ...);
+    // 获取选中的好友
+    GtkTreeSelection *selection = gtk_tree_view_get_selection(GTK_TREE_VIEW(win->friend_list_view));
+    GtkTreeModel *model;
+    GtkTreeIter iter;
     
-    printf("🔄 同步好友昵称（待实现）\n");
-    gtk_label_set_text(GTK_LABEL(win->status_label), 
-                        "⏳ 从 Tox 网络同步中...（待实现）");
+    if (!gtk_tree_selection_get_selected(selection, &model, &iter)) {
+        gtk_label_set_text(GTK_LABEL(win->status_label), "⚠️  请先选择好友");
+        return;
+    }
+    
+    // 获取公钥
+    gchar *public_key;
+    gtk_tree_model_get(model, &iter, 3, &public_key, -1);
+    
+    if (!public_key || !win->toxic_ctx) {
+        if (public_key) g_free(public_key);
+        gtk_label_set_text(GTK_LABEL(win->status_label), "❌ 无法获取好友信息");
+        return;
+    }
+    
+    // 解析公钥
+    uint8_t pk[TOX_PUBLIC_KEY_SIZE];
+    for (int i = 0; i < TOX_PUBLIC_KEY_SIZE; i++) {
+        unsigned int byte;
+        if (sscanf(&public_key[i*2], "%2x", &byte) == 1) {
+            pk[i] = (uint8_t)byte;
+        }
+    }
+    g_free(public_key);
+    
+    // 获取好友编号
+    Tox_Err_Friend_By_Public_Key err;
+    uint32_t friend_num = tox_friend_by_public_key(win->toxic_ctx->tox->tox, pk, &err);
+    
+    if (err != TOX_ERR_FRIEND_BY_PUBLIC_KEY_OK) {
+        gtk_label_set_text(GTK_LABEL(win->status_label), "❌ 未找到该好友");
+        return;
+    }
+    
+    // ✅ 从 Tox 获取真实昵称
+    size_t nick_len = tox_friend_get_name_size(win->toxic_ctx->tox->tox, friend_num, NULL);
+    if (nick_len > 0 && nick_len < TOX_MAX_NAME_LENGTH) {
+        Tox_Err_Friend_Query qerr;
+        char real_nick[TOX_MAX_NAME_LENGTH];
+        
+        if (tox_friend_get_name(win->toxic_ctx->tox->tox, friend_num, (uint8_t*)real_nick, &qerr)) {
+            real_nick[nick_len] = '\0';
+            
+            // 查找昵称输入框并更新
+            GtkWidget* content = gtk_dialog_get_content_area(GTK_DIALOG(dialog));
+            GList *children = gtk_container_get_children(GTK_CONTAINER(content));
+            
+            for (GList *iter = children; iter != NULL; iter = iter->next) {
+                GtkWidget *child = GTK_WIDGET(iter->data);
+                if (GTK_IS_BOX(child)) {
+                    GList *main_children = gtk_container_get_children(GTK_CONTAINER(child));
+                    for (GList *m_iter = main_children; m_iter != NULL; m_iter = m_iter->next) {
+                        GtkWidget *m_child = GTK_WIDGET(m_iter->data);
+                        if (GTK_IS_FRAME(m_child)) {
+                            GtkWidget *frame_child = gtk_bin_get_child(GTK_BIN(m_child));
+                            if (GTK_IS_GRID(frame_child)) {
+                                GtkWidget *nick_box = gtk_grid_get_child_at(GTK_GRID(frame_child), 1, 0);
+                                if (GTK_IS_BOX(nick_box)) {
+                                    GList *box_children = gtk_container_get_children(GTK_CONTAINER(nick_box));
+                                    if (box_children && GTK_IS_ENTRY(box_children->data)) {
+                                        GtkEntry *entry = GTK_ENTRY(box_children->data);
+                                        gtk_entry_set_text(entry, real_nick);
+                                        gtk_label_set_text(GTK_LABEL(win->status_label), 
+                                                            "✅ 已从 Tox 同步昵称");
+                                    }
+                                    g_list_free(box_children);
+                                }
+                            }
+                        }
+                    }
+                    g_list_free(main_children);
+                }
+            }
+            g_list_free(children);
+        } else {
+            gtk_label_set_text(GTK_LABEL(win->status_label), "❌ 获取昵称失败");
+        }
+    } else {
+        gtk_label_set_text(GTK_LABEL(win->status_label), "ℹ️  好友未设置昵称");
+    }
 }
 
 /* ============ 消息列表刷新 ============ */
