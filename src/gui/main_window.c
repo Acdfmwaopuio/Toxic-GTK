@@ -55,6 +55,7 @@ static void on_delete_message(GtkMenuItem *menuitem, gpointer user_data);
 static void update_friend_list(MainWindow* win);
 static void friend_list_add(MainWindow* win, const char* name, const char* public_key, gboolean online);
 static gboolean update_friend_list_delayed(gpointer user_data);
+static gboolean delete_selected_message_delayed(gpointer user_data);
 static void on_view_friend_info(GtkMenuItem *menuitem, gpointer user_data);
 static void show_friend_info_dialog(MainWindow* win);
 static void on_save_friend_nick(GtkWidget *widget, gpointer user_data);
@@ -3050,8 +3051,8 @@ static void on_accept_friend_request(GtkMenuItem *menuitem, gpointer user_data) 
         if (ret == 0) {
             gtk_label_set_text(GTK_LABEL(win->status_label), "✅ 已接受好友请求");
             
-            // 删除消息
-            message_list_delete_selected(win);
+            // 延迟删除消息（确保操作完成）
+            g_timeout_add(100, (GSourceFunc)delete_selected_message_delayed, win);
             
             // 延迟更新好友列表（等待 Tox 完成添加）
             g_timeout_add(500, (GSourceFunc)update_friend_list_delayed, win);
@@ -3059,6 +3060,15 @@ static void on_accept_friend_request(GtkMenuItem *menuitem, gpointer user_data) 
             gtk_label_set_text(GTK_LABEL(win->status_label), "❌ 接受失败");
         }
     }
+}
+
+/**
+ * 延迟删除选中消息
+ */
+static gboolean delete_selected_message_delayed(gpointer user_data) {
+    MainWindow* win = (MainWindow*)user_data;
+    message_list_delete_selected(win);
+    return G_SOURCE_REMOVE;
 }
 
 /**
@@ -3084,8 +3094,8 @@ static void on_reject_friend_request(GtkMenuItem *menuitem, gpointer user_data) 
         toxic_integration_reject_friend(win->toxic_ctx, msg->sender);
         gtk_label_set_text(GTK_LABEL(win->status_label), "❌ 已拒绝好友请求");
         
-        // 删除消息
-        message_list_delete_selected(win);
+        // 延迟删除消息
+        g_timeout_add(100, (GSourceFunc)delete_selected_message_delayed, win);
     }
 }
 
