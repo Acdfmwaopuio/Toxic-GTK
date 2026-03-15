@@ -2720,17 +2720,17 @@ static void create_message_list_v2(MainWindow* win) {
     // 右键菜单
     win->message_context_menu = gtk_menu_new();
     
-    GtkWidget* accept_req_item = gtk_menu_item_new_with_label("接受好友请求");
-    gtk_menu_shell_append(GTK_MENU_SHELL(win->message_context_menu), accept_req_item);
-    g_signal_connect(accept_req_item, "activate", G_CALLBACK(on_accept_friend_request), win);
+    win->accept_req_item = gtk_menu_item_new_with_label("接受好友请求");
+    gtk_menu_shell_append(GTK_MENU_SHELL(win->message_context_menu), win->accept_req_item);
+    g_signal_connect(win->accept_req_item, "activate", G_CALLBACK(on_accept_friend_request), win);
     
-    GtkWidget* reject_req_item = gtk_menu_item_new_with_label("拒绝好友请求");
-    gtk_menu_shell_append(GTK_MENU_SHELL(win->message_context_menu), reject_req_item);
-    g_signal_connect(reject_req_item, "activate", G_CALLBACK(on_reject_friend_request), win);
+    win->reject_req_item = gtk_menu_item_new_with_label("拒绝好友请求");
+    gtk_menu_shell_append(GTK_MENU_SHELL(win->message_context_menu), win->reject_req_item);
+    g_signal_connect(win->reject_req_item, "activate", G_CALLBACK(on_reject_friend_request), win);
     
-    GtkWidget* delete_msg_item = gtk_menu_item_new_with_label("删除消息");
-    gtk_menu_shell_append(GTK_MENU_SHELL(win->message_context_menu), delete_msg_item);
-    g_signal_connect(delete_msg_item, "activate", G_CALLBACK(on_delete_message), win);
+    win->delete_message_menu_item = gtk_menu_item_new_with_label("删除消息");
+    gtk_menu_shell_append(GTK_MENU_SHELL(win->message_context_menu), win->delete_message_menu_item);
+    g_signal_connect(win->delete_message_menu_item, "activate", G_CALLBACK(on_delete_message), win);
     
     gtk_widget_show_all(win->message_context_menu);
     
@@ -2835,9 +2835,23 @@ static void message_list_delete_selected(MainWindow* win) {
         
         // 从数组移除
         g_array_remove_index(win->message_records, idx);
+        g_free(msg);  // 释放消息记录本身
         
         // 从 GTK 列表移除
         gtk_list_store_remove(GTK_LIST_STORE(model), &iter);
+        
+        // ⚠️ 关键：更新所有后续消息的索引
+        // 因为 g_array_remove_index 会移动后续元素
+        GtkTreeIter update_iter;
+        gboolean valid = gtk_tree_model_get_iter_first(model, &update_iter);
+        int current_idx = 0;
+        
+        while (valid) {
+            // 更新索引列
+            gtk_list_store_set(GTK_LIST_STORE(model), &update_iter, 3, current_idx, -1);
+            valid = gtk_tree_model_iter_next(model, &update_iter);
+            current_idx++;
+        }
         
         // 强制刷新视图
         gtk_widget_queue_draw(win->message_list_view);
