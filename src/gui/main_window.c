@@ -2926,6 +2926,8 @@ static void show_friend_request_detail(MainWindow* win, MessageRecord *msg) {
     // 名称值（可编辑，显示请求者的昵称或默认值）
     GtkWidget* name_entry = gtk_entry_new();
     
+    // 说明：Tox 好友请求只包含公钥和消息，不包含昵称
+    // 昵称是成为好友后通过 tox_friend_get_name 获取的
     // 尝试获取请求者的昵称（如果已经是好友）
     char current_nick[TOX_MAX_NAME_LENGTH] = "";
     if (win->toxic_ctx) {
@@ -2960,7 +2962,7 @@ static void show_friend_request_detail(MainWindow* win, MessageRecord *msg) {
         gtk_entry_set_text(GTK_ENTRY(name_entry), current_nick);
     } else {
         gtk_entry_set_placeholder_text(GTK_ENTRY(name_entry), 
-                                        "可选：给好友设置昵称");
+                                        "Tox 请求不包含昵称，接受后可设置");
     }
     
     gtk_grid_attach(GTK_GRID(grid), name_entry, 1, 1, 1, 1);
@@ -3154,12 +3156,32 @@ static void show_friend_info_dialog(MainWindow* win) {
         NULL
     );
     
+    gtk_window_set_default_size(GTK_WINDOW(dialog), 400, 500);
+    
     GtkWidget* content = gtk_dialog_get_content_area(GTK_DIALOG(dialog));
     gtk_container_set_border_width(GTK_CONTAINER(content), 10);
+    
+    GtkWidget* main_box = gtk_box_new(GTK_ORIENTATION_VERTICAL, 10);
+    
+    // 头像区域（全尺寸展示）
+    GtkWidget* avatar_frame = gtk_frame_new("头像");
+    gtk_box_pack_start(GTK_BOX(main_box), avatar_frame, FALSE, FALSE, 0);
+    
+    GtkWidget* avatar_image = gtk_image_new_from_icon_name("avatar-default", 
+                                                            GTK_ICON_SIZE_DIALOG);
+    gtk_image_set_pixel_size(GTK_IMAGE(avatar_image), 200);  // 全尺寸展示
+    gtk_widget_set_halign(avatar_image, GTK_ALIGN_CENTER);
+    gtk_widget_set_valign(avatar_image, GTK_ALIGN_CENTER);
+    gtk_container_add(GTK_CONTAINER(avatar_frame), avatar_image);
+    
+    // 信息区域
+    GtkWidget* info_frame = gtk_frame_new("详细信息");
+    gtk_box_pack_start(GTK_BOX(main_box), info_frame, TRUE, TRUE, 0);
     
     GtkWidget* grid = gtk_grid_new();
     gtk_grid_set_row_spacing(GTK_GRID(grid), 10);
     gtk_grid_set_column_spacing(GTK_GRID(grid), 10);
+    gtk_container_set_border_width(GTK_CONTAINER(grid), 10);
     
     // 昵称（可编辑）
     GtkWidget* nick_label = gtk_label_new("昵称:");
@@ -3206,7 +3228,8 @@ static void show_friend_info_dialog(MainWindow* win) {
     gtk_editable_set_editable(GTK_EDITABLE(online_entry), FALSE);
     gtk_grid_attach(GTK_GRID(grid), online_entry, 1, 4, 1, 1);
     
-    gtk_container_add(GTK_CONTAINER(content), grid);
+    gtk_container_add(GTK_CONTAINER(info_frame), grid);
+    gtk_container_add(GTK_CONTAINER(content), main_box);
     gtk_widget_show_all(dialog);
     
     gtk_dialog_run(GTK_DIALOG(dialog));
