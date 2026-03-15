@@ -2838,6 +2838,9 @@ static void message_list_delete_selected(MainWindow* win) {
         
         // 从 GTK 列表移除
         gtk_list_store_remove(GTK_LIST_STORE(model), &iter);
+        
+        // 强制刷新视图
+        gtk_widget_queue_draw(win->message_list_view);
     }
 }
 
