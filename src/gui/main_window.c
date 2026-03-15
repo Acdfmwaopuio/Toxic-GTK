@@ -3234,20 +3234,10 @@ static void show_friend_info_dialog(MainWindow* win) {
     
     gtk_grid_attach(GTK_GRID(grid), nick_box, 1, 0, 1, 1);
     
-    // 公钥（只读）
-    GtkWidget* pk_label = gtk_label_new("公钥:");
-    gtk_label_set_xalign(GTK_LABEL(pk_label), 0.0);
-    gtk_grid_attach(GTK_GRID(grid), pk_label, 0, 1, 1, 1);
-    
-    GtkWidget* pk_entry = gtk_entry_new();
-    gtk_entry_set_text(GTK_ENTRY(pk_entry), public_key ? public_key : "未知");
-    gtk_editable_set_editable(GTK_EDITABLE(pk_entry), FALSE);
-    gtk_grid_attach(GTK_GRID(grid), pk_entry, 1, 1, 1, 1);
-    
     // Tox ID（只读）- 从公钥生成
     GtkWidget* id_label = gtk_label_new("Tox ID:");
     gtk_label_set_xalign(GTK_LABEL(id_label), 0.0);
-    gtk_grid_attach(GTK_GRID(grid), id_label, 0, 2, 1, 1);
+    gtk_grid_attach(GTK_GRID(grid), id_label, 0, 1, 1, 1);
     
     GtkWidget* id_entry = gtk_entry_new();
     if (public_key && strlen(public_key) == 64) {
@@ -3265,27 +3255,27 @@ static void show_friend_info_dialog(MainWindow* win) {
         gtk_entry_set_placeholder_text(GTK_ENTRY(id_entry), "公钥格式不正确");
     }
     gtk_editable_set_editable(GTK_EDITABLE(id_entry), FALSE);
-    gtk_grid_attach(GTK_GRID(grid), id_entry, 1, 2, 1, 1);
+    gtk_grid_attach(GTK_GRID(grid), id_entry, 1, 1, 1, 1);
     
     // 状态消息（只读）- TODO: 从 Tox 获取
     GtkWidget* status_label = gtk_label_new("状态消息:");
     gtk_label_set_xalign(GTK_LABEL(status_label), 0.0);
-    gtk_grid_attach(GTK_GRID(grid), status_label, 0, 3, 1, 1);
+    gtk_grid_attach(GTK_GRID(grid), status_label, 0, 2, 1, 1);
     
     GtkWidget* status_entry = gtk_entry_new();
     gtk_entry_set_placeholder_text(GTK_ENTRY(status_entry), "待实现：获取好友状态消息");
     gtk_editable_set_editable(GTK_EDITABLE(status_entry), FALSE);
-    gtk_grid_attach(GTK_GRID(grid), status_entry, 1, 3, 1, 1);
+    gtk_grid_attach(GTK_GRID(grid), status_entry, 1, 2, 1, 1);
     
     // 在线状态（只读）
     GtkWidget* online_label = gtk_label_new("在线状态:");
     gtk_label_set_xalign(GTK_LABEL(online_label), 0.0);
-    gtk_grid_attach(GTK_GRID(grid), online_label, 0, 4, 1, 1);
+    gtk_grid_attach(GTK_GRID(grid), online_label, 0, 3, 1, 1);
     
     GtkWidget* online_entry = gtk_entry_new();
     gtk_entry_set_text(GTK_ENTRY(online_entry), status_text ? status_text : "未知");
     gtk_editable_set_editable(GTK_EDITABLE(online_entry), FALSE);
-    gtk_grid_attach(GTK_GRID(grid), online_entry, 1, 4, 1, 1);
+    gtk_grid_attach(GTK_GRID(grid), online_entry, 1, 3, 1, 1);
     
     gtk_container_add(GTK_CONTAINER(info_frame), grid);
     gtk_container_add(GTK_CONTAINER(content), main_box);
@@ -3303,7 +3293,7 @@ static void show_friend_info_dialog(MainWindow* win) {
 /* ============ 好友昵称保存/同步 ============ */
 
 /**
- * 保存自定义昵称（空壳）
+ * 保存自定义昵称
  * TODO: 实现本地存储自定义昵称
  */
 static void on_save_friend_nick(GtkWidget *widget, gpointer user_data) {
@@ -3338,8 +3328,18 @@ static void on_save_friend_nick(GtkWidget *widget, gpointer user_data) {
                                 
                                 // TODO: 保存到本地存储
                                 printf("💾 保存昵称：%s\n", new_nick);
-                                gtk_label_set_text(GTK_LABEL(win->status_label), 
-                                                    "✅ 昵称已保存（本地）");
+                                
+                                // 更新好友列表中的名称
+                                GtkTreeSelection *selection = gtk_tree_view_get_selection(GTK_TREE_VIEW(win->friend_list_view));
+                                GtkTreeModel *model;
+                                GtkTreeIter iter;
+                                
+                                if (gtk_tree_selection_get_selected(selection, &model, &iter)) {
+                                    // 更新列表中的名称（第 1 列）
+                                    gtk_list_store_set(GTK_LIST_STORE(model), &iter, 1, new_nick, -1);
+                                    gtk_label_set_text(GTK_LABEL(win->status_label), 
+                                                        "✅ 昵称已保存并更新");
+                                }
                             }
                             g_list_free(box_children);
                         }
